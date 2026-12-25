@@ -263,6 +263,17 @@ namespace ClaudeMeter
             FiredWindow = window;
             return true;
         }
+
+        // What a warning says: every limit that is past one of its points now.
+        public static List<string> Lines(List<Alert> alerts, List<Limit> limits, DateTime now)
+        {
+            var lines = new List<string>();
+            foreach (Limit l in limits)
+                if (!l.Expired(now) && alerts.Exists(a => a.On && a.Fired && a.Kind == l.Kind))
+                    lines.Add(l.Name + ": " + Painter.Percent(l, false) + " left."
+                        + (l.ResetsAt.HasValue ? " Resets in " + Painter.Countdown(l.ResetsAt.Value, now) + "." : ""));
+            return lines;
+        }
     }
 
     class Settings
@@ -1399,7 +1410,10 @@ namespace ClaudeMeter
             TopMost = true;
             Cursor = Cursors.Hand;
             life.Tick += delegate { Hide(); };
+            Click += delegate { Hide(); };
         }
+
+        public int Tall { get; private set; }
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -1409,14 +1423,15 @@ namespace ClaudeMeter
         }
 
         // near: the window to sit above, or empty for the corner of the screen. seconds 0: until hidden.
-        public void Say(string title, string[] lines, int seconds, Rectangle near)
+        public void Say(string title, string[] lines, int seconds, Rectangle near, int lift = 0)
         {
             life.Stop();
             using (var bmp = Painter.DrawNotice(title, lines, Iron.Scale))
             {
                 Rectangle area = near.IsEmpty ? Screen.PrimaryScreen.WorkingArea : Screen.FromRectangle(near).WorkingArea;
                 int gap = Iron.Px(10);
-                var at = new Point(area.Right - bmp.Width - gap, area.Bottom - bmp.Height - gap);
+                var at = new Point(area.Right - bmp.Width - gap, area.Bottom - bmp.Height - gap - lift);
+                Tall = bmp.Height + gap;
                 if (!near.IsEmpty)
                 {
                     at.X = Math.Max(area.Left, Math.Min(near.Left + near.Width / 2 - bmp.Width / 2, area.Right - bmp.Width));
@@ -1426,6 +1441,7 @@ namespace ClaudeMeter
                 Location = at;
                 if (!Visible) Show();
                 Native.Paint(Handle, bmp, at);
+                Native.ToTop(Handle);
             }
             if (seconds > 0) { life.Interval = seconds * 1000; life.Start(); }
         }
@@ -1758,7 +1774,7 @@ namespace ClaudeMeter
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer stripTimer = new System.Windows.Forms.Timer();
-        readonly Notice notice = new Notice(), details = new Notice();
+        readonly Notice notice = new Notice(), details = new Notice(), warning = new Notice();
         State state = State.Loading;
         Report report;
         string detail = "";
@@ -2004,30 +2020,31 @@ namespace ClaudeMeter
         void CheckAlerts()
         {
             var now = DateTime.UtcNow;
-            bool changed = false;
+            bool changed = false, fire = false;
             foreach (Limit l in report.Limits)
-            {
-                bool fire = false;
                 foreach (Alert a in settings.Alerts)
                 {
                     bool was = a.Fired;
                     if (a.Check(l, now)) fire = changed = true; // several points passed at once make one alert
                     if (a.Fired != was) changed = true;
                 }
-                if (fire) ShowAlert(l, now);
-            }
             if (changed) settings.Save();
+            if (!fire && !warning.Visible) return;
+            var low = Alert.Lines(settings.Alerts, report.Limits, now);
+            if (low.Count == 0) warning.Hide(); // there is enough again
+            else Warn("Claude usage is running low", low);
+            if (fire && settings.AlertSound) System.Media.SystemSounds.Exclamation.Play();
         }
 
-        void ShowAlert(Limit l, DateTime now)
+        // Stays until it is clicked, so that it can't be missed by looking away or be covered by another notice.
+        void Warn(string title, List<string> lines)
         {
-            string text = Painter.Percent(l, false) + " left.";
-            if (l.ResetsAt.HasValue) text += " Resets in " + Painter.Countdown(l.ResetsAt.Value, now) + ".";
-            Notify(l.Name + " Claude usage is running low", text);
-            if (settings.AlertSound) System.Media.SystemSounds.Exclamation.Play();
+            lines.Add("Click to close.");
+            notice.Hide();
+            warning.Say(title, lines.ToArray(), 0, Rectangle.Empty);
         }
 
-        void Notify(string title, string text) { notice.Say(title, new[] { text }, 10, Rectangle.Empty); }
+        void Notify(string title, string text) { notice.Say(title, new[] { text }, 10, Rectangle.Empty, warning.Visible ? warning.Tall : 0); }
 
         void CheckForUpdate(bool asked)
         {
@@ -2245,7 +2262,7 @@ namespace ClaudeMeter
 
         void TestAlert()
         {
-            Notify("Test alert", "This is how a Claude usage warning will look.");
+            Warn("Test alert", new List<string> { "This is how a Claude usage warning will look." });
             if (settings.AlertSound) System.Media.SystemSounds.Exclamation.Play();
         }
 
@@ -2352,7 +2369,7 @@ namespace ClaudeMeter
             if (disposing)
             {
                 SystemEvents.PowerModeChanged -= Woke;
-                tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); turn.Dispose(); fadeIn.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose();
+                tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); turn.Dispose(); fadeIn.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose(); warning.Dispose();
             }
             base.Dispose(disposing);
         }
