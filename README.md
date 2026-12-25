@@ -4,6 +4,8 @@ A small gothic bar for Windows 10 and 11 that shows how much of your Claude plan
 
 ![The bar, with sample numbers](picture.png)
 
+![Shrunk to the taskbar, with sample numbers](tray.png)
+
 ## Install
 
 1. Download **ClaudeMeterSetup.exe** from the [latest release](https://github.com/naruio67-creator/claude-meter/releases/latest) and open it.
@@ -18,7 +20,8 @@ You need a paid Claude plan.
 
 - Drag the bar to move it. Click it to switch between full and small.
 - Click the purity seal, or right-click, for settings: alerts, percent used or left, start with Windows, updates.
-- The ×, or **Shrink to tray** in the right-click menu, turns the bar into a small icon near the clock that shows your weekly number. Point at it for the session too, click it to bring the bar back. If you can't see it, click the ^ near the clock and drag it onto the taskbar.
+- The ×, or **Shrink to tray** in the right-click menu, turns the bar into a small plate on your taskbar with your session and weekly numbers. Point at it for the reset times, drag it sideways to move it, click it to open the full bar.
+- It refreshes by itself every 2 minutes. Choose 1, 2, 5 or 15 under **Refresh by itself**.
 
 ## Alerts
 
@@ -26,7 +29,7 @@ Choose **Alerts...** to set two warning points each for the 5-hour session limit
 
 ## Where the numbers come from
 
-Every 5 minutes the app asks [Claude Code](https://code.claude.com/docs) for its `/usage` report, which uses no tokens. Claude Code holds the sign-in. This app never sees your password or token, and it sends your usage nowhere. Anthropic marks the report's format as experimental, so a Claude Code update could break the bar until this app is updated.
+Every 2 minutes, unless you choose otherwise, the app asks [Claude Code](https://code.claude.com/docs) for its `/usage` report, which uses no tokens. Claude Code holds the sign-in. This app never sees your password or token, and it sends your usage nowhere. Anthropic marks the report's format as experimental, so a Claude Code update could break the bar until this app is updated.
 
 The app also asks GitHub whether a newer version exists. You can turn that off.
 
