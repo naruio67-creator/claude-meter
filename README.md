@@ -32,7 +32,7 @@ The app also asks GitHub whether a newer version exists. You can turn that off.
 
 ## Publish a new version
 
-Push a tag such as `v0.0.2`. GitHub builds the app on Windows, checks it and publishes the release. Installed copies then offer the update.
+On the [new release page](https://github.com/naruio67-creator/claude-meter/releases/new), type a new tag such as `v0.0.2` and publish. GitHub then builds the app on Windows, checks it and adds the downloads. Installed copies then offer the update.
 
 ## Credits
 

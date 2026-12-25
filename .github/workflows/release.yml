@@ -1,4 +1,4 @@
-# Builds and checks the app on Windows. Pushing a tag such as v0.0.2 also publishes it,
+# Builds and checks the app on Windows. A new tag such as v0.0.2 also publishes it,
 # and copies of Claude Meter that are already installed then offer the update.
 name: Build
 on:
@@ -39,4 +39,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME out/ClaudeMeterSetup.exe out/ClaudeMeter.exe --title "Claude Meter $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          # The release may already exist, when the tag was made on GitHub's "new release" page.
+          gh release view $env:GITHUB_REF_NAME *> $null
+          if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME --title "Claude Meter $env:GITHUB_REF_NAME" --generate-notes }
+          gh release upload $env:GITHUB_REF_NAME out/ClaudeMeterSetup.exe out/ClaudeMeter.exe --clobber
+          exit $LASTEXITCODE
