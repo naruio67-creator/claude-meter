@@ -32,5 +32,10 @@ class T{
   d("5stale",new View{State=State.Failed,Report=UsageReader.Parse(J("91","critical")),Stale=true,ShowUsed=true},1.5f);
   d("6crit",new View{State=State.Ready,Report=UsageReader.Parse(J("91","critical"))},1);
   foreach(int z in new[]{16,24,32,48,64,256})Painter.IconImage(z,0.75).Save(Path.Combine(a[0],"icon"+z+".png"),ImageFormat.Png);
-  foreach(int z in new[]{16,20,24,32})foreach(double u in new[]{0.0,24,61,93,100})Painter.NumberImage(z,new Limit{Kind="weekly_all",Used=u},false,false).Save(Path.Combine(a[0],"tray"+z+"_"+u+".png"),ImageFormat.Png);
+  Action<string,Bitmap> k=(n,b)=>{using(b)b.Save(Path.Combine(a[0],n+".png"),ImageFormat.Png);};
+  foreach(int z in new[]{36,44,66})k("strip"+z,Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},1,z));
+  k("strip_crit",Painter.DrawStrip(new View{State=State.Ready,Report=UsageReader.Parse(J("91","critical")),Now=now,ShowUsed=true},1,44));
+  k("strip_setup",Painter.DrawStrip(new View{State=State.SignedOut,Now=now},1,44));
+  k("notice",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},1));
+  k("details",Painter.DrawNotice("Claude usage",new[]{"Session: 66% left, resets in 2h 5m","Weekly: 39% left, resets in 3d 4h","Updated just now"},1));
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}

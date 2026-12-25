@@ -274,7 +274,8 @@ namespace ClaudeMeter
         public bool Compact;
         public bool OnTop = true;
         public bool InTray;
-        public bool TrayHintShown;
+        public int StripFromRight; // how far the taskbar plate was dragged away from the clock
+        public int RefreshMinutes = 2;
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -287,6 +288,7 @@ namespace ClaudeMeter
             try { s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName)); }
             catch (Exception) { }
             s = s ?? new Settings();
+            s.RefreshMinutes = Math.Max(1, Math.Min(60, s.RefreshMinutes));
             if (s.Alerts == null || s.Alerts.Count != 4) s.Alerts = DefaultAlerts();
             return s;
         }
@@ -430,12 +432,12 @@ namespace ClaudeMeter
 
     static class Painter
     {
-        static readonly Color Parchment = Color.FromArgb(255, 236, 221, 184);
-        static readonly Color Faded = Color.FromArgb(255, 181, 164, 128);
-        static readonly Color BrassLight = Color.FromArgb(255, 240, 207, 122);
-        static readonly Color Brass = Color.FromArgb(255, 184, 138, 58);
-        static readonly Color BrassDark = Color.FromArgb(255, 92, 62, 22);
-        static readonly Color Good = Color.FromArgb(255, 92, 240, 122);
+        public static readonly Color Parchment = Color.FromArgb(255, 236, 221, 184);
+        public static readonly Color Faded = Color.FromArgb(255, 181, 164, 128);
+        public static readonly Color BrassLight = Color.FromArgb(255, 240, 207, 122);
+        public static readonly Color Brass = Color.FromArgb(255, 184, 138, 58);
+        public static readonly Color BrassDark = Color.FromArgb(255, 92, 62, 22);
+        public static readonly Color Good = Color.FromArgb(255, 92, 240, 122);
         static readonly Color Warn = Color.FromArgb(255, 255, 184, 48);
         static readonly Color Bad = Color.FromArgb(255, 255, 88, 66);
         static readonly Color Asleep = Color.FromArgb(255, 128, 138, 122);
@@ -597,7 +599,142 @@ namespace ClaudeMeter
             }
         }
 
-        static GraphicsPath Chamfer(RectangleF r, float c)
+        // The tray version: a small plate that sits on the taskbar. h is the height to fill, in real pixels.
+        public static Bitmap DrawStrip(View v, float s, int h)
+        {
+            float u = h / 40f; // drawn on a 40-high canvas
+            var shown = new List<Limit>();
+            if (v.Report != null)
+                foreach (Limit l in v.Report.Limits)
+                    if (l.Kind == "session" || l.Kind == "weekly_all") shown.Add(l);
+            const float Cell = 60, Start = 43;
+            string message = v.State == State.Loading ? "Waking..." : v.State == State.NotInstalled || v.State == State.SignedOut ? "Set up" : "No data";
+            float width = Start + (shown.Count == 0 ? 74 : shown.Count * (Cell + 5)) + 6;
+            var bmp = new Bitmap((int)Math.Ceiling(width * u), h, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            using (var tiny = Fonts.Make(Fonts.Gothic, 9.5f))
+            using (var big = Fonts.Make(Fonts.Machine, 18))
+            using (var label = Fonts.Make(Fonts.Gothic, 13))
+            {
+                Smooth(g);
+                g.ScaleTransform(u, u);
+                IronPlate(g, new RectangleF(16, 1, width - 17, 38));
+                if (shown.Count == 0) Write(g, message, label, Parchment, Start + 2, 20, false);
+                for (int i = 0; i < shown.Count; i++)
+                {
+                    Limit l = shown[i];
+                    bool known = !l.Expired(v.Now);
+                    Color c = !known || v.Stale ? Asleep : ColorFor(l);
+                    float x = Start + i * (Cell + 5);
+                    var glass = new RectangleF(x, 5, Cell, 30);
+                    Screen(g, glass, c);
+                    Write(g, l.Name, tiny, Parchment, x + Cell / 2, 11.5f, true);
+                    Glow(g, known ? Percent(l, v.ShowUsed) : "...", big, c, x + Cell / 2, 22.5f);
+                    // How much of the limit the number stands for.
+                    float share = known ? (float)(v.ShowUsed ? l.Used : 100 - l.Used) / 100 : 0;
+                    using (var track = new SolidBrush(Color.FromArgb(255, 60, 44, 22))) g.FillRectangle(track, x + 5, 31, Cell - 10, 2);
+                    using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Cell - 10) * share, 2);
+                }
+                SkullDial(g, 20, 20, 19.5f, WeekLeft(v));
+            }
+            return bmp;
+        }
+
+        // A small notice in the same style: alerts, updates, and the details shown when pointing at the strip.
+        public static Bitmap DrawNotice(string title, string[] lines, float s)
+        {
+            var fmt = StringFormat.GenericTypographic;
+            using (var head = Fonts.Make(Fonts.Gothic, 15))
+            using (var body = Fonts.Make(Fonts.Gothic, 13))
+            {
+                const float Left = 84, MaxText = 330;
+                float text = 200, bodyHeight = 0;
+                var heights = new List<float>();
+                using (var probe = new Bitmap(1, 1))
+                using (var g = Graphics.FromImage(probe))
+                {
+                    g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                    text = Math.Max(text, g.MeasureString(title, head, 4000, fmt).Width);
+                    foreach (string line in lines)
+                    {
+                        SizeF size = g.MeasureString(line, body, (int)MaxText, fmt);
+                        text = Math.Max(text, size.Width);
+                        heights.Add(size.Height + 3);
+                        bodyHeight += size.Height + 3;
+                    }
+                }
+                float width = Left + text + 24, height = Math.Max(82, 54 + bodyHeight);
+                var bmp = new Bitmap((int)Math.Ceiling(width * s), (int)Math.Ceiling(height * s), PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    Smooth(g);
+                    g.ScaleTransform(s, s);
+                    IronPlate(g, new RectangleF(1, 1, width - 2, height - 2));
+                    foreach (float y in new[] { 12f, height - 12 }) Rivet(g, width - 13, y, 2.4f);
+                    Write(g, title, head, BrassLight, Left, 23, false);
+                    using (var pen = new Pen(Brass, 1)) g.DrawLine(pen, Left, 36, width - 26, 36);
+                    float at = 43;
+                    using (var ink = new SolidBrush(Parchment))
+                        for (int i = 0; i < lines.Length; i++)
+                        {
+                            g.DrawString(lines[i], body, ink, new RectangleF(Left, at, text + 4, heights[i] + 4), fmt);
+                            at += heights[i];
+                        }
+                    SkullDial(g, 42, height / 2, 30, 1);
+                }
+                return bmp;
+            }
+        }
+
+        public static void Smooth(Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        }
+
+        static double WeekLeft(View v)
+        {
+            if (v.Report != null)
+                foreach (Limit l in v.Report.Limits)
+                    if (l.Kind == "weekly_all" && !l.Expired(v.Now)) return 1 - l.Used / 100;
+            return -1;
+        }
+
+        // Text with a shadow, centred on y, and on x too when asked.
+        public static void Write(Graphics g, string text, Font f, Color c, float x, float y, bool centre)
+        {
+            SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
+            if (centre) x -= size.Width / 2;
+            using (var shade = new SolidBrush(Color.FromArgb(200, 0, 0, 0))) g.DrawString(text, f, shade, x, y - size.Height / 2 + 1, StringFormat.GenericTypographic);
+            using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y - size.Height / 2, StringFormat.GenericTypographic);
+        }
+
+        // Cogitator text, centred on x and y.
+        static void Glow(Graphics g, string text, Font f, Color c, float x, float y)
+        {
+            SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
+            x -= size.Width / 2;
+            y -= size.Height / 2;
+            using (var glow = new SolidBrush(Color.FromArgb(45, c)))
+                foreach (var o in new[] { new PointF(-1, 0), new PointF(1, 0), new PointF(0, -1), new PointF(0, 1) })
+                    g.DrawString(text, f, glow, x + o.X, y + o.Y, StringFormat.GenericTypographic);
+            using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y, StringFormat.GenericTypographic);
+        }
+
+        // Too small for the toothed dial: a skull that fills the icon, ringed by the week that is left.
+        static void SmallIcon(Graphics g, float size, double left)
+        {
+            float c = size / 2, w = size * 0.13f;
+            using (var b = new SolidBrush(Color.FromArgb(255, 14, 11, 12))) g.FillEllipse(b, 0, 0, size, size);
+            var ring = new RectangleF(w / 2, w / 2, size - w, size - w);
+            using (var pen = new Pen(Brass, w)) g.DrawEllipse(pen, ring);
+            float f = (float)Math.Max(0, Math.Min(1, left));
+            if (f > 0) using (var pen = new Pen(Color.FromArgb(255, 232, 44, 34), w)) g.DrawArc(pen, ring, -90, 359.9f * f);
+            Skull(g, c, c + size * 0.01f, size * 0.36f);
+        }
+
+        public static GraphicsPath Chamfer(RectangleF r, float c)
         {
             var p = new GraphicsPath();
             p.AddPolygon(new[]
@@ -624,7 +761,7 @@ namespace ClaudeMeter
             using (var pen = new Pen(Color.FromArgb(70, BrassLight), 0.8f)) g.DrawPath(pen, groove);
         }
 
-        static void Rivet(Graphics g, float x, float y, float r)
+        public static void Rivet(Graphics g, float x, float y, float r)
         {
             using (var b = new SolidBrush(Color.FromArgb(255, 8, 6, 6))) g.FillEllipse(b, x - r - 1, y - r - 0.5f, 2 * r + 2, 2 * r + 2);
             using (var b = new LinearGradientBrush(new RectangleF(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2), BrassLight, BrassDark, 60f))
@@ -670,7 +807,7 @@ namespace ClaudeMeter
             Skull(g, cx, cy + r * 0.02f, r * 0.56f);
         }
 
-        static void Skull(Graphics g, float cx, float cy, float u)
+        public static void Skull(Graphics g, float cx, float cy, float u)
         {
             Func<float, float, PointF> at = (x, y) => new PointF(cx + x * u, cy + y * u);
             using (var bone = new GraphicsPath())
@@ -741,41 +878,10 @@ namespace ClaudeMeter
             }
         }
 
-        // The week's number, as large as a tray icon allows.
-        public static Bitmap NumberImage(int size, Limit week, bool used, bool stale)
+        public static void Tick(Graphics g, float x, float y, float r)
         {
-            Color c = stale ? Asleep : ColorFor(week);
-            var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
-            using (var plate = Chamfer(new RectangleF(0, 0, size, size), size * 0.16f))
-            using (var back = new SolidBrush(Color.FromArgb(255, 16, 14, 15)))
-            using (var digits = new GraphicsPath())
-            using (var ink = new SolidBrush(c))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.FillPath(back, plate);
-                FontStyle style = Fonts.Machine.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
-                digits.AddString(Percent(week, used).TrimEnd('%'), Fonts.Machine, (int)style, 100, PointF.Empty, StringFormat.GenericTypographic);
-                RectangleF from = digits.GetBounds();
-                float width = size * 0.86f, height = size * 0.68f;
-                float sx = width / from.Width, sy = height / from.Height;
-                sx = Math.Min(sx, sy * 1.15f); // keeps one digit from becoming a block
-                using (var m = new Matrix())
-                {
-                    m.Translate(size / 2f, size * 0.45f);
-                    m.Scale(sx, sy);
-                    m.Translate(-(from.X + from.Width / 2), -(from.Y + from.Height / 2));
-                    digits.Transform(m);
-                }
-                g.FillPath(ink, digits);
-                if (size >= 24) using (var thick = new Pen(c, size * 0.035f)) g.DrawPath(thick, digits);
-                // A bar along the bottom, as long as what the number says.
-                float share = (float)(used ? week.Used : 100 - week.Used) / 100, y = size * 0.87f;
-                using (var track = new SolidBrush(BrassDark)) g.FillRectangle(track, size * 0.1f, y, size * 0.8f, size * 0.09f);
-                g.FillRectangle(ink, size * 0.1f, y, size * 0.8f * share, size * 0.09f);
-            }
-            return bmp;
+            using (var pen = new Pen(Good, r * 0.55f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                g.DrawLines(pen, new[] { new PointF(x - r, y), new PointF(x - r * 0.25f, y + r * 0.75f), new PointF(x + r, y - r * 0.8f) });
         }
 
         public static Bitmap IconImage(int size, double left)
@@ -785,63 +891,372 @@ namespace ClaudeMeter
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                SkullDial(g, size / 2f, size / 2f, size / 2f - 0.5f, left);
+                if (size <= 24) SmallIcon(g, size, left);
+                else SkullDial(g, size / 2f, size / 2f, size / 2f - 0.5f, left);
             }
             return bmp;
         }
     }
 
-    class SetupForm : Form
+    // The looks of the windows and the menu.
+    static class Iron
     {
-        readonly Button install = new Button(), signIn = new Button();
-        readonly Label note = new Label();
+        public static readonly Color Metal = Color.FromArgb(255, 32, 29, 30);
+        public static readonly Color Blood = Color.FromArgb(255, 122, 16, 18);
+        public static float Scale = 1;
 
-        public SetupForm(State state)
+        public static int Px(float n) { return (int)Math.Round(n * Scale); }
+
+        public static void Frame(Graphics g, RectangleF r, Color fill, Color edge, float cut)
         {
-            Text = "Set up Claude Meter";
-            Font = new Font("Segoe UI", 10);
-            AutoScaleDimensions = new SizeF(96, 96);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(460, 300);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
+            using (var path = Painter.Chamfer(r, cut))
+            using (var b = new SolidBrush(fill))
+            using (var pen = new Pen(edge, 1.3f * Scale))
+            {
+                g.FillPath(b, path);
+                g.DrawPath(pen, path);
+            }
+        }
+    }
+
+    class IronForm : Form
+    {
+        readonly string title;
+
+        protected IronForm(string title, int width, int height)
+        {
+            this.title = Text = title;
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Iron.Metal;
+            DoubleBuffered = true;
             TopMost = true;
+            ClientSize = new Size(Iron.Px(width), Iron.Px(height));
+            using (var shape = Painter.Chamfer(new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 14 * Iron.Scale)) Region = new Region(shape);
+        }
 
-            var intro = new Label();
-            intro.Text = "Claude Meter reads your usage through Claude Code, Anthropic's own program. " +
-                "You sign in with Anthropic in your browser. Claude Meter never sees your password.";
-            intro.SetBounds(20, 16, 420, 62);
+        protected T Put<T>(T c, float x, float y, float w, float h) where T : Control
+        {
+            c.SetBounds(Iron.Px(x), Iron.Px(y), Iron.Px(w), Iron.Px(h));
+            Controls.Add(c);
+            return c;
+        }
 
-            install.Text = "1.  Install Claude Code";
-            install.SetBounds(20, 88, 420, 40);
-            install.Enabled = state == State.NotInstalled;
-            if (!install.Enabled) install.Text = "1.  Claude Code is installed";
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            float s = Iron.Scale;
+            Painter.Smooth(g);
+            float w = ClientSize.Width / s, h = ClientSize.Height / s;
+            g.ScaleTransform(s, s);
+            using (var path = Painter.Chamfer(new RectangleF(1.5f, 1.5f, w - 3, h - 3), 13.4f))
+            using (var brass = new Pen(Painter.Brass, 3)) g.DrawPath(brass, path);
+            using (var path = Painter.Chamfer(new RectangleF(6, 6, w - 12, h - 12), 11))
+            using (var line = new Pen(Color.FromArgb(90, Painter.BrassLight), 1)) g.DrawPath(line, path);
+            foreach (float x in new[] { 18f, w - 18 }) foreach (float y in new[] { 18f, h - 18 }) Painter.Rivet(g, x, y, 3);
+            using (var f = Fonts.Make(Fonts.Gothic, 19)) Painter.Write(g, title, f, Painter.BrassLight, w / 2, 32, true);
+            using (var pen = new Pen(Painter.Brass, 1.2f))
+            {
+                g.DrawLine(pen, 40, 54, w / 2 - 14, 54);
+                g.DrawLine(pen, w / 2 + 14, 54, w - 40, 54);
+            }
+            Painter.Skull(g, w / 2, 54, 9);
+        }
+
+        protected override bool ProcessCmdKey(ref Message m, Keys key)
+        {
+            if (key == Keys.Escape) { DialogResult = DialogResult.Cancel; Close(); return true; }
+            return base.ProcessCmdKey(ref m, key);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x84 || (int)m.Result != 1) return; // the top part drags the window
+            long at = m.LParam.ToInt64();
+            if (PointToClient(new Point((short)(at & 0xffff), (short)((at >> 16) & 0xffff))).Y < Iron.Px(60)) m.Result = (IntPtr)2;
+        }
+    }
+
+    class IronLabel : Label
+    {
+        public Color Ink = Painter.Parchment;
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Painter.Smooth(e.Graphics);
+            using (var f = Fonts.Make(Fonts.Gothic, 14 * Iron.Scale))
+            using (var b = new SolidBrush(Ink)) e.Graphics.DrawString(Text, f, b, ClientRectangle, StringFormat.GenericTypographic);
+        }
+    }
+
+    class IronButton : Button
+    {
+        bool over, pressed;
+
+        public IronButton(string text) { Text = text; Cursor = Cursors.Hand; }
+
+        protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { pressed = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Iron.Metal);
+            Painter.Smooth(g);
+            var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
+            Color fill = !Enabled ? Color.FromArgb(255, 38, 35, 35) : pressed ? Color.FromArgb(255, 84, 8, 12) : over ? Iron.Blood : Color.FromArgb(255, 54, 49, 48);
+            Iron.Frame(g, r, fill, !Enabled ? Painter.BrassDark : over || Focused ? Painter.BrassLight : Painter.Brass, 6 * Iron.Scale);
+            using (var f = Fonts.Make(Fonts.Gothic, 14 * Iron.Scale))
+                Painter.Write(g, Text, f, Enabled ? Painter.Parchment : Painter.Faded, Width / 2f, Height / 2f, true);
+        }
+    }
+
+    class IronCheck : CheckBox
+    {
+        public IronCheck(string text, bool ticked) { Text = text; Checked = ticked; Cursor = Cursors.Hand; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Iron.Metal);
+            Painter.Smooth(g);
+            float s = Iron.Scale, box = 18 * s, y = (Height - box) / 2;
+            Iron.Frame(g, new RectangleF(1, y, box, box), Color.FromArgb(255, 6, 16, 8), Focused ? Painter.BrassLight : Painter.Brass, 3 * s);
+            if (Checked) Painter.Tick(g, 1 + box / 2, y + box / 2, box * 0.28f);
+            using (var f = Fonts.Make(Fonts.Gothic, 14 * s)) Painter.Write(g, Text, f, Painter.Parchment, box + 10 * s, Height / 2f, false);
+        }
+    }
+
+    // A cogitator readout with a minus and a plus.
+    class IronNumber : Control
+    {
+        int number;
+
+        public IronNumber(int value)
+        {
+            SetStyle(ControlStyles.Selectable | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            Value = value;
+        }
+
+        public int Value
+        {
+            get { return number; }
+            set { number = Math.Max(0, Math.Min(99, value)); Invalidate(); }
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            Focus();
+            if (e.X < Height) Value -= Value % 5 == 0 ? 5 : Value % 5;
+            else if (e.X > Width - Height) Value += 5 - Value % 5;
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e) { Value += Math.Sign(e.Delta); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Up || k == Keys.Down || k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Right) Value++;
+            else if (e.KeyCode == Keys.Down || e.KeyCode == Keys.Left) Value--;
+            else if (e.KeyCode == Keys.Back) Value /= 10;
+            else
+            {
+                int d = e.KeyCode >= Keys.D0 && e.KeyCode <= Keys.D9 ? e.KeyCode - Keys.D0
+                    : e.KeyCode >= Keys.NumPad0 && e.KeyCode <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad0 : -1;
+                if (d >= 0) Value = Value < 10 ? Value * 10 + d : d;
+            }
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Iron.Metal);
+            Painter.Smooth(g);
+            float s = Iron.Scale, h = Height;
+            Color edge = Focused ? Painter.BrassLight : Painter.Brass;
+            Iron.Frame(g, new RectangleF(1, 1, h - 3, h - 3), Color.FromArgb(255, 54, 49, 48), edge, 5 * s);
+            Iron.Frame(g, new RectangleF(Width - h + 1, 1, h - 3, h - 3), Color.FromArgb(255, 54, 49, 48), edge, 5 * s);
+            Iron.Frame(g, new RectangleF(h + 1, 1, Width - 2 * h - 2, h - 3), Color.FromArgb(255, 6, 16, 8), edge, 4 * s);
+            using (var pen = new Pen(Painter.Parchment, 2 * s))
+            {
+                float a = 5 * s, y = h / 2 - 1, right = Width - h / 2;
+                g.DrawLine(pen, h / 2 - a, y, h / 2 + a, y);
+                g.DrawLine(pen, right - a, y, right + a, y);
+                g.DrawLine(pen, right, y - a, right, y + a);
+            }
+            using (var f = Fonts.Make(Fonts.Machine, 18 * s)) Painter.Write(g, number + "%", f, Painter.Good, Width / 2f, h / 2 - 1, true);
+        }
+    }
+
+    // Draws the right-click menu.
+    class IronMenu : ToolStripRenderer
+    {
+        static Font TextFont(ToolStripItem item)
+        {
+            return "readout".Equals(item.Tag) ? Fonts.Make(Fonts.Machine, 14 * Iron.Scale) : Fonts.Make(Fonts.Gothic, 13.5f * Iron.Scale);
+        }
+
+        // The menu's font is built in, so Windows can't measure it for us.
+        public static void Arrange(ToolStripItemCollection items)
+        {
+            float widest = 0;
+            using (var probe = new Bitmap(1, 1))
+            using (var g = Graphics.FromImage(probe))
+                foreach (ToolStripItem i in items)
+                    using (var f = TextFont(i)) widest = Math.Max(widest, g.MeasureString(i.Text, f, 4000, StringFormat.GenericTypographic).Width);
+            foreach (ToolStripItem i in items)
+            {
+                i.AutoSize = false;
+                i.Margin = Padding.Empty;
+                i.Size = new Size((int)widest + Iron.Px(68), Iron.Px(i is ToolStripSeparator ? 11 : "readout".Equals(i.Tag) ? 21 : 27));
+            }
+        }
+
+        public static void Dress(ToolStripDropDown menu)
+        {
+            menu.Renderer = new IronMenu();
+            menu.BackColor = Iron.Metal;
+            menu.Padding = new Padding(Iron.Px(5), Iron.Px(8), Iron.Px(5), Iron.Px(8));
+            menu.DropShadowEnabled = true;
+        }
+
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Iron.Metal); }
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using (var brass = new Pen(Painter.Brass, 2 * Iron.Scale) { Alignment = PenAlignment.Inset })
+                e.Graphics.DrawRectangle(brass, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || !e.Item.Enabled) return;
+            Painter.Smooth(e.Graphics);
+            Iron.Frame(e.Graphics, new RectangleF(3 * Iron.Scale, 1, e.Item.Width - 7 * Iron.Scale, e.Item.Height - 3), Iron.Blood, Painter.Brass, 5 * Iron.Scale);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            Painter.Smooth(e.Graphics);
+            bool readout = "readout".Equals(e.Item.Tag);
+            using (var f = TextFont(e.Item))
+                Painter.Write(e.Graphics, e.Item.Text, f, readout ? Painter.Good : Painter.Parchment, (readout ? 14 : 34) * Iron.Scale, e.Item.Height / 2f, false);
+            var parent = e.Item as ToolStripMenuItem;
+            if (parent == null || !parent.HasDropDownItems) return;
+            float x = e.Item.Width - 18 * Iron.Scale, y = e.Item.Height / 2f, r = 4 * Iron.Scale;
+            using (var b = new SolidBrush(Painter.BrassLight)) e.Graphics.FillPolygon(b, new[] { new PointF(x, y - r), new PointF(x + r, y), new PointF(x, y + r) });
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            Painter.Smooth(e.Graphics);
+            Painter.Tick(e.Graphics, 19 * Iron.Scale, e.Item.Height / 2f, 5 * Iron.Scale);
+        }
+
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { } // drawn with the text
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            Painter.Smooth(e.Graphics);
+            float y = e.Item.Height / 2f, w = e.Item.Width;
+            using (var pen = new Pen(Painter.BrassDark, Iron.Scale)) e.Graphics.DrawLine(pen, 12 * Iron.Scale, y, w - 12 * Iron.Scale, y);
+            Painter.Rivet(e.Graphics, w / 2, y, 2.2f * Iron.Scale);
+        }
+    }
+
+    // A notice that floats above other windows without taking the keyboard.
+    class Notice : Form
+    {
+        readonly System.Windows.Forms.Timer life = new System.Windows.Forms.Timer();
+
+        public Notice()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            Cursor = Cursors.Hand;
+            life.Tick += delegate { Hide(); };
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get { var p = base.CreateParams; p.ExStyle |= 0x80000 | 0x80 | 0x8000000 /* never active */; return p; }
+        }
+
+        // near: the window to sit above, or empty for the corner of the screen. seconds 0: until hidden.
+        public void Say(string title, string[] lines, int seconds, Rectangle near)
+        {
+            life.Stop();
+            using (var bmp = Painter.DrawNotice(title, lines, Iron.Scale))
+            {
+                Rectangle area = near.IsEmpty ? Screen.PrimaryScreen.WorkingArea : Screen.FromRectangle(near).WorkingArea;
+                int gap = Iron.Px(10);
+                var at = new Point(area.Right - bmp.Width - gap, area.Bottom - bmp.Height - gap);
+                if (!near.IsEmpty)
+                {
+                    at.X = Math.Max(area.Left, Math.Min(near.Left + near.Width / 2 - bmp.Width / 2, area.Right - bmp.Width));
+                    at.Y = near.Top - bmp.Height - gap;
+                    if (at.Y < area.Top) at.Y = near.Bottom + gap;
+                }
+                Location = at;
+                if (!Visible) Show();
+                Native.Paint(Handle, bmp, at);
+            }
+            if (seconds > 0) { life.Interval = seconds * 1000; life.Start(); }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) life.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    class SetupForm : IronForm
+    {
+        readonly IronLabel note = new IronLabel();
+
+        public SetupForm(State state) : base("Set up Claude Meter", 500, 360)
+        {
+            Put(new IronLabel { Text = "Claude Meter reads your usage through Claude Code, Anthropic's own program. " +
+                "You sign in with Anthropic in your browser. Claude Meter never sees your password." }, 34, 76, 432, 66);
+            bool missing = state == State.NotInstalled;
+            var install = Put(new IronButton(missing ? "1.  Install Claude Code" : "1.  Claude Code is installed"), 34, 148, 432, 42);
+            install.Enabled = missing;
             install.Click += delegate
             {
                 // Anthropic's documented Windows installer: https://code.claude.com/docs/en/setup
                 Launch("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"irm https://claude.ai/install.ps1 | iex; Read-Host 'Finished. Press Enter to close this window'\"");
-                note.Text = "When the black window says it has finished, close it and click step 2.";
+                Say("When the black window says it has finished, close it and click step 2.");
             };
-
-            signIn.Text = "2.  Sign in to Claude";
-            signIn.SetBounds(20, 138, 420, 40);
+            var signIn = Put(new IronButton("2.  Sign in to Claude"), 34, 198, 432, 42);
             signIn.Click += delegate
             {
                 string claude = UsageReader.FindClaude();
-                if (claude == null) { note.Text = "Claude Code is not installed yet. Do step 1 first."; return; }
+                if (claude == null) { Say("Claude Code is not installed yet. Do step 1 first."); return; }
                 Launch("cmd.exe", "/d /s /c \"\"" + claude + "\" auth login & pause\"");
-                note.Text = "Sign in in your browser with the account that has your Claude plan. Then click Done.";
+                Say("Sign in in your browser with the account that has your Claude plan. Then click Done.");
             };
-
-            note.SetBounds(20, 190, 420, 50);
-            var done = new Button();
-            done.Text = "Done";
-            done.SetBounds(340, 250, 100, 34);
-            done.DialogResult = DialogResult.OK;
-            Controls.AddRange(new Control[] { intro, install, signIn, note, done });
+            note.Ink = Painter.Good;
+            Put(note, 34, 250, 432, 48);
+            var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 356, 300, 110, 36);
             AcceptButton = done;
         }
+
+        void Say(string text) { note.Text = text; note.Invalidate(); }
 
         void Launch(string file, string args)
         {
@@ -853,64 +1268,39 @@ namespace ClaudeMeter
                     WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
                 });
             }
-            catch (Exception e) { note.Text = "Could not start it: " + e.Message; }
+            catch (Exception e) { Say("Could not start it: " + e.Message); }
         }
     }
 
-    class AlertForm : Form
+    class AlertForm : IronForm
     {
-        public AlertForm(Settings settings, Action test)
+        public AlertForm(Settings settings, Action test) : base("Alerts", 470, 370)
         {
-            Text = "Claude Meter alerts";
-            Font = new Font("Segoe UI", 10);
-            AutoScaleDimensions = new SizeF(96, 96);
-            AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(440, 318);
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            TopMost = true;
-
-            var intro = new Label { Text = "Warn me when I have this much left:" };
-            intro.SetBounds(20, 16, 400, 26);
-            Controls.Add(intro);
-            var ticks = new List<CheckBox>();
-            var amounts = new List<NumericUpDown>();
+            Put(new IronLabel { Text = "Warn me when I have this much left:" }, 34, 78, 400, 24);
+            var ticks = new List<IronCheck>();
+            var amounts = new List<IronNumber>();
             for (int i = 0; i < settings.Alerts.Count; i++)
             {
                 Alert a = settings.Alerts[i];
-                int y = 50 + i * 38;
-                var tick = new CheckBox { Text = a.Kind == "session" ? "Session (5 hours)" : "Weekly", Checked = a.On };
-                tick.SetBounds(24, y, 200, 28);
-                var amount = new NumericUpDown { Minimum = 0, Maximum = 99, Value = Math.Max(0, Math.Min(99, a.Left)) };
-                amount.SetBounds(236, y, 70, 28);
-                var unit = new Label { Text = "% left" };
-                unit.SetBounds(312, y + 3, 90, 26);
-                ticks.Add(tick);
-                amounts.Add(amount);
-                Controls.AddRange(new Control[] { tick, amount, unit });
+                ticks.Add(Put(new IronCheck(a.Kind == "session" ? "Session (5 hours)" : "Weekly", a.On), 34, 110 + i * 40, 230, 32));
+                amounts.Add(Put(new IronNumber(a.Left), 290, 110 + i * 40, 146, 32));
             }
-            var sound = new CheckBox { Text = "Play a sound", Checked = settings.AlertSound };
-            sound.SetBounds(24, 208, 300, 28);
-            var tryIt = new Button { Text = "Test alert" };
-            tryIt.SetBounds(20, 264, 120, 34);
+            var sound = Put(new IronCheck("Play a sound", settings.AlertSound), 34, 274, 230, 30);
+            var tryIt = Put(new IronButton("Test alert"), 34, 314, 130, 36);
             tryIt.Click += delegate { bool was = settings.AlertSound; settings.AlertSound = sound.Checked; test(); settings.AlertSound = was; };
-            var save = new Button { Text = "Save", DialogResult = DialogResult.OK };
-            save.SetBounds(210, 264, 100, 34);
-            var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
-            cancel.SetBounds(320, 264, 100, 34);
+            var save = Put(new IronButton("Save") { DialogResult = DialogResult.OK }, 222, 314, 104, 36);
+            var cancel = Put(new IronButton("Cancel") { DialogResult = DialogResult.Cancel }, 332, 314, 104, 36);
             save.Click += delegate
             {
                 for (int i = 0; i < settings.Alerts.Count; i++)
                 {
                     Alert a = settings.Alerts[i];
-                    if (a.Left != (int)amounts[i].Value) a.Fired = false;
+                    if (a.Left != amounts[i].Value) a.Fired = false;
                     a.On = ticks[i].Checked;
-                    a.Left = (int)amounts[i].Value;
+                    a.Left = amounts[i].Value;
                 }
                 settings.AlertSound = sound.Checked;
             };
-            Controls.AddRange(new Control[] { sound, tryIt, save, cancel });
             AcceptButton = save;
             CancelButton = cancel;
         }
@@ -918,14 +1308,14 @@ namespace ClaudeMeter
 
     class MeterForm : Form
     {
-        const int RefreshMinutes = 5;
-        const int StaleMinutes = 15;
         const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
         readonly Settings settings = Settings.Load();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer stripTimer = new System.Windows.Forms.Timer();
+        readonly Notice notice = new Notice(), details = new Notice();
         State state = State.Loading;
         Report report;
         string detail = "";
@@ -946,6 +1336,8 @@ namespace ClaudeMeter
             StartPosition = FormStartPosition.Manual;
             TopMost = settings.OnTop;
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = Math.Max(1, g.DpiX / 96f);
+            Iron.Scale = scale;
+            IronMenu.Dress(menu);
 
             menu.Opening += delegate(object s, System.ComponentModel.CancelEventArgs e) { FillMenu(); e.Cancel = false; };
             menu.Items.Add("...");
@@ -953,12 +1345,16 @@ namespace ClaudeMeter
             tray.Text = "Claude Meter";
             tray.MouseClick += delegate(object s, MouseEventArgs e)
             {
-                if (e.Button == MouseButtons.Left) { if (Visible) HideBar(); else ShowBar(); }
+                if (e.Button == MouseButtons.Left) SetInTray(!settings.InTray);
             };
             timer.Interval = 20000;
             timer.Tick += delegate { Tick(); };
-            tray.BalloonTipClicked += delegate { ShowBar(); };
+            stripTimer.Interval = 500;
+            stripTimer.Tick += delegate { KeepStrip(); };
+            SystemEvents.PowerModeChanged += Woke;
         }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
 
         protected override CreateParams CreateParams
         {
@@ -973,10 +1369,10 @@ namespace ClaudeMeter
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (settings.InTray) Hide(); // nothing has been painted yet, so the bar doesn't flash
             Redraw();
             tray.Visible = true;
             timer.Start();
+            stripTimer.Enabled = settings.InTray;
             BeginRead();
             if (settings.CheckUpdates) CheckForUpdate(false);
         }
@@ -989,30 +1385,90 @@ namespace ClaudeMeter
             base.OnFormClosing(e);
         }
 
-        void ShowBar()
+        void ShowBar() { SetInTray(false); }
+        void HideBar() { SetInTray(true); }
+
+        void SetInTray(bool on)
         {
-            settings.InTray = false;
+            settings.InTray = on;
             settings.Save();
-            Show();
+            details.Hide();
+            stripTimer.Enabled = on;
+            TopMost = on || settings.OnTop;
             Redraw();
+            if (!on && !Visible) { Show(); Redraw(); }
+            if (IsOld(1)) BeginRead();
         }
 
-        void HideBar()
+        // Where the plate goes on the taskbar. Empty when there is no room for it: the taskbar is hidden,
+        // stands upright, or something fills the screen. The icon near the clock is always there.
+        Rectangle StripArea()
         {
-            settings.InTray = true;
-            Hide();
-            UpdateTray();
-            if (!settings.TrayHintShown)
-                tray.ShowBalloonTip(10000, "Claude Meter is in the tray",
-                    "The number is your week. If you can't see it, click the ^ near the clock and drag it out onto the taskbar.", ToolTipIcon.None);
-            settings.TrayHintShown = true;
-            settings.Save();
+            Rectangle bar, clock;
+            if (!Native.Taskbar(out bar, out clock)) return Rectangle.Empty;
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            if (bar.Width < bar.Height || bar.Top > screen.Bottom - 10 || bar.Bottom < screen.Top + 10) return Rectangle.Empty;
+            if (Native.FullScreenApp(screen)) return Rectangle.Empty;
+            int height = Math.Min(bar.Height - Iron.Px(4), Iron.Px(44));
+            return new Rectangle(bar.Left, bar.Top + (bar.Height - height) / 2, clock.Left - Iron.Px(6) - bar.Left, height);
         }
+
+        void DrawStrip()
+        {
+            Rectangle area = StripArea();
+            if (area.IsEmpty) { details.Hide(); if (Visible) Hide(); return; }
+            using (var bmp = Painter.DrawStrip(CurrentView(), scale, area.Height))
+            {
+                seal = close = Rectangle.Empty;
+                if (!down)
+                {
+                    int x = area.Right - bmp.Width - Math.Max(0, settings.StripFromRight);
+                    Location = new Point(Math.Max(area.Left, x), area.Top);
+                }
+                if (!Visible) Show();
+                Native.Paint(Handle, bmp, Location);
+            }
+            Native.ToTop(Handle);
+        }
+
+        // The taskbar comes forward whenever it is used, so the plate has to follow it.
+        void KeepStrip()
+        {
+            if (!settings.InTray || down) return;
+            Rectangle area = StripArea();
+            if (area.IsEmpty == Visible || (Visible && (area.Top != Top || area.Height != Height))) DrawStrip();
+            else if (Visible && !menu.Visible) Native.ToTop(Handle);
+            if (details.Visible && !Bounds.Contains(Cursor.Position)) details.Hide();
+        }
+
+        void ShowDetails()
+        {
+            if (!settings.InTray || report == null || details.Visible || menu.Visible) return;
+            var lines = new List<string>();
+            foreach (Limit l in report.Limits)
+                if (!l.Expired(DateTime.UtcNow))
+                    lines.Add(l.Name + ": " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left")
+                        + (l.ResetsAt.HasValue ? ", resets in " + Painter.Countdown(l.ResetsAt.Value, DateTime.UtcNow) : ""));
+            int minutes = (int)(DateTime.UtcNow - readAt).TotalMinutes;
+            lines.Add(minutes < 1 ? "Updated just now" : "Updated " + minutes + " min ago");
+            details.Say("Claude usage", lines.ToArray(), 0, Bounds);
+            if (IsOld(1)) BeginRead();
+        }
+
+        void Woke(object sender, PowerModeChangedEventArgs e)
+        {
+            // Give the network a moment to come back.
+            if (e.Mode == PowerModes.Resume) triedAt = DateTime.UtcNow.AddSeconds(15).AddMinutes(-settings.RefreshMinutes);
+        }
+
+        bool IsOld(int minutes) { return DateTime.UtcNow - triedAt > TimeSpan.FromMinutes(minutes); }
 
         void Tick()
         {
             var now = DateTime.UtcNow;
-            bool due = now - triedAt >= TimeSpan.FromMinutes(RefreshMinutes);
+            // Ask less often while Claude Code can't answer: its usage service limits how often it may be asked.
+            int wait = state == State.Failed || state == State.NoPlanData ? Math.Max(5, settings.RefreshMinutes) : settings.RefreshMinutes;
+            bool due = now - triedAt >= TimeSpan.FromMinutes(wait);
             if (report != null && now - triedAt >= TimeSpan.FromMinutes(1))
                 foreach (Limit l in report.Limits)
                     if (l.Expired(now) && l.ResetsAt.Value > triedAt) due = true;
@@ -1077,7 +1533,7 @@ namespace ClaudeMeter
             if (settings.AlertSound) System.Media.SystemSounds.Exclamation.Play();
         }
 
-        void Notify(string title, string text) { tray.ShowBalloonTip(10000, title, text, ToolTipIcon.None); }
+        void Notify(string title, string text) { notice.Say(title, new[] { text }, 10, Rectangle.Empty); }
 
         void CheckForUpdate(bool asked)
         {
@@ -1095,7 +1551,7 @@ namespace ClaudeMeter
                         bool newer = r != null && Updater.IsNewer(r.Version, Updater.Current);
                         if (r != null) update = newer && r.Url != null ? r : null;
                         if (update != null && (asked || !known))
-                            Notify("Claude Meter " + update.Version + " is ready", "Click the purity seal, then Update.");
+                            Notify("Claude Meter " + update.Version + " is ready", "Right-click Claude Meter and choose Update.");
                         else if (asked && newer) Notify("Claude Meter " + r.Version + " is almost ready", "GitHub is still preparing the download. Try again in a minute.");
                         else if (asked && failed) Notify("Couldn't check for updates", "No public release was reachable on GitHub.");
                         else if (asked) Notify("Claude Meter is up to date", "You have version " + Updater.Current.ToString(3) + ".");
@@ -1134,20 +1590,18 @@ namespace ClaudeMeter
         void Redraw()
         {
             if (!IsHandleCreated) return;
-            var v = new View
-            {
-                State = state,
-                Report = report,
-                Stale = IsStale(),
-                ShowUsed = settings.ShowUsed,
-                Compact = settings.Compact
-            };
-            using (var bmp = Painter.Draw(v, scale, out seal, out close))
+            UpdateTray();
+            if (settings.InTray) { DrawStrip(); return; }
+            using (var bmp = Painter.Draw(CurrentView(), scale, out seal, out close))
             {
                 if (!down) Location = Place(bmp.Size);
                 Native.Paint(Handle, bmp, Location);
             }
-            UpdateTray();
+        }
+
+        View CurrentView()
+        {
+            return new View { State = state, Report = report, Stale = IsStale(), ShowUsed = settings.ShowUsed, Compact = settings.Compact };
         }
 
         // Keeps the bar's bottom-right corner where it was put, and the bar on a screen.
@@ -1166,7 +1620,7 @@ namespace ClaudeMeter
             return new Point(x, y);
         }
 
-        bool IsStale() { return DateTime.UtcNow - readAt > TimeSpan.FromMinutes(StaleMinutes); }
+        bool IsStale() { return DateTime.UtcNow - readAt > TimeSpan.FromMinutes(Math.Max(15, settings.RefreshMinutes * 3)); }
 
         void UpdateTray()
         {
@@ -1181,8 +1635,7 @@ namespace ClaudeMeter
             string text = lines.Count == 0 ? "Claude Meter" : string.Join("\n", lines.ToArray());
             tray.Text = text.Length > 63 ? text.Substring(0, 63) : text; // Windows allows no more
             int size = SystemInformation.SmallIconSize.Width;
-            using (var bmp = settings.InTray && week != null
-                ? Painter.NumberImage(size, week, settings.ShowUsed, IsStale()) : Painter.IconImage(size, left))
+            using (var bmp = Painter.IconImage(size, left))
             {
                 IntPtr handle = bmp.GetHicon();
                 Icon old = tray.Icon;
@@ -1209,23 +1662,37 @@ namespace ClaudeMeter
                 {
                     string t = l.Name + ": " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left");
                     if (l.ResetsAt.HasValue) t += ", resets " + l.ResetsAt.Value.ToLocalTime().ToString("ddd d MMM, h:mm tt");
-                    menu.Items.Add(t).Enabled = false;
+                    Readout(t);
                 }
-                menu.Items.Add("Updated " + readAt.ToLocalTime().ToString("h:mm tt")).Enabled = false;
+                Readout("Updated " + readAt.ToLocalTime().ToString("h:mm tt"));
             }
-            if (state == State.Failed && detail.Length > 0) menu.Items.Add(detail).Enabled = false;
+            if (state == State.Failed && detail.Length > 0) Readout(detail);
             if (state == State.NoPlanData)
-                menu.Items.Add("Claude sent no plan limits. Check your internet, and that this account has a paid plan.").Enabled = false;
+                {
+                Readout("Claude sent no plan limits.");
+                Readout("Check your internet, and that this account has a paid plan.");
+            }
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
 
             if (update != null) Add("Update to " + update.Version, false, delegate { InstallUpdate(); });
-            Add(Visible ? "Shrink to tray" : "Show the bar", false, delegate { if (Visible) HideBar(); else ShowBar(); });
+            Add(settings.InTray ? "Open the full bar" : "Shrink to tray", false, delegate { SetInTray(!settings.InTray); });
             Add("Refresh now", false, delegate { BeginRead(); });
+            var every = new ToolStripMenuItem("Refresh by itself");
+            IronMenu.Dress(every.DropDown);
+            foreach (int n in new[] { 1, 2, 5, 15 })
+            {
+                int minutes = n;
+                var choice = new ToolStripMenuItem("Every " + (n == 1 ? "minute" : n + " minutes")) { Checked = settings.RefreshMinutes == n };
+                choice.Click += delegate { settings.RefreshMinutes = minutes; settings.Save(); if (IsOld(minutes)) BeginRead(); };
+                every.DropDownItems.Add(choice);
+            }
+            IronMenu.Arrange(every.DropDownItems);
+            menu.Items.Add(every);
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
             Add("Show percent used instead of left", settings.ShowUsed, delegate { settings.ShowUsed = !settings.ShowUsed; });
             Add("Small size", settings.Compact, delegate { settings.Compact = !settings.Compact; });
-            Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.OnTop; });
+            Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.InTray || settings.OnTop; });
             Add("Start with Windows", StartsWithWindows(), delegate { SetStartWithWindows(!StartsWithWindows()); });
             menu.Items.Add(new ToolStripSeparator());
             Add("Alerts...", false, delegate { using (var f = new AlertForm(settings, TestAlert)) f.ShowDialog(); if (report != null) CheckAlerts(); });
@@ -1235,7 +1702,10 @@ namespace ClaudeMeter
             Add("Look for updates by itself", settings.CheckUpdates, delegate { settings.CheckUpdates = !settings.CheckUpdates; });
             menu.Items.Add(new ToolStripSeparator());
             Add("Quit", false, delegate { quitting = true; Close(); });
+            IronMenu.Arrange(menu.Items);
         }
+
+        void Readout(string text) { menu.Items.Add(new ToolStripMenuItem(text) { Enabled = false, Tag = "readout" }); }
 
         void Add(string text, bool ticked, Action action)
         {
@@ -1291,11 +1761,12 @@ namespace ClaudeMeter
         protected override void OnMouseMove(MouseEventArgs e)
         {
             Cursor = seal.Contains(e.Location) || close.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
-            if (!down) return;
+            if (!down) { ShowDetails(); return; }
             Point c = Cursor.Position;
             if (!dragged && Math.Abs(c.X - downAt.X) + Math.Abs(c.Y - downAt.Y) < 5) return;
             dragged = true;
-            Location = new Point(formAt.X + c.X - downAt.X, formAt.Y + c.Y - downAt.Y);
+            details.Hide();
+            Location = new Point(formAt.X + c.X - downAt.X, settings.InTray ? formAt.Y : formAt.Y + c.Y - downAt.Y);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -1303,7 +1774,19 @@ namespace ClaudeMeter
             if (e.Button == MouseButtons.Right) { OpenMenu(); return; }
             if (!down) return;
             down = false;
-            if (dragged)
+            if (settings.InTray)
+            {
+                if (dragged)
+                {
+                    Rectangle area = StripArea();
+                    if (!area.IsEmpty) settings.StripFromRight = Math.Max(0, Math.Min(area.Right - Right, area.Width - Width));
+                    settings.Save();
+                    Redraw();
+                }
+                else if (report == null && (state == State.NotInstalled || state == State.SignedOut)) OpenSetup();
+                else ShowBar();
+            }
+            else if (dragged)
             {
                 settings.X = Right;
                 settings.Y = Bottom;
@@ -1327,13 +1810,18 @@ namespace ClaudeMeter
 
         void OpenMenu()
         {
+            details.Hide();
             Native.SetForegroundWindow(Handle); // so that a click elsewhere closes the menu
             menu.Show(Cursor.Position);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { tray.Dispose(); timer.Dispose(); menu.Dispose(); }
+            if (disposing)
+            {
+                SystemEvents.PowerModeChanged -= Woke;
+                tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose();
+            }
             base.Dispose(disposing);
         }
     }
@@ -1354,6 +1842,52 @@ namespace ClaudeMeter
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref P pos, ref P size, IntPtr src, ref P from, int key, ref Blend b, int flags);
+
+        [StructLayout(LayoutKind.Sequential)] struct R
+        {
+            public int Left, Top, Right, Bottom;
+            public Rectangle Box { get { return Rectangle.FromLTRB(Left, Top, Right, Bottom); } }
+        }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int process);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder text, int max);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, int flags);
+
+        // Keeps the size and place, and doesn't take the keyboard.
+        public static void ToTop(IntPtr h) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
+
+        // The main taskbar, and the part of it that holds the icons and the clock.
+        public static bool Taskbar(out Rectangle bar, out Rectangle clock)
+        {
+            bar = clock = Rectangle.Empty;
+            R r;
+            IntPtr h = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null);
+            if (h == IntPtr.Zero || !IsWindowVisible(h) || !GetWindowRect(h, out r)) return false;
+            bar = r.Box;
+            IntPtr c = FindWindowEx(h, IntPtr.Zero, "TrayNotifyWnd", null);
+            if (c != IntPtr.Zero && GetWindowRect(c, out r) && r.Right > r.Left && r.Left > bar.Left) clock = r.Box;
+            else clock = new Rectangle(bar.Right - Iron.Px(240), bar.Top, Iron.Px(240), bar.Height);
+            return true;
+        }
+
+        public static bool FullScreenApp(Rectangle screen)
+        {
+            IntPtr h = GetForegroundWindow();
+            R r;
+            int process;
+            if (h == IntPtr.Zero || !GetWindowRect(h, out r)) return false;
+            GetWindowThreadProcessId(h, out process);
+            if (process == Process.GetCurrentProcess().Id) return false;
+            var kind = new StringBuilder(64);
+            GetClassName(h, kind, 64);
+            string k = kind.ToString();
+            // The desktop itself, and the Start menu and task view, also cover the screen.
+            if (k == "Progman" || k == "WorkerW" || k == "Shell_TrayWnd" || k == "Windows.UI.Core.CoreWindow" || k == "XamlExplorerHostIslandWindow") return false;
+            return r.Box.Contains(screen);
+        }
 
         // Shows a picture with soft edges as the whole window.
         public static void Paint(IntPtr window, Bitmap bmp, Point at)
