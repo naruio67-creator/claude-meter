@@ -25,7 +25,7 @@ You need a paid Claude plan.
 
 ## Themes
 
-Right-click and choose **Themes...** Each one has its own metalwork, dial, emblem and charm, and the change shows at once.
+Right-click and choose **Themes...** Each one has its own dial, emblem, plate pattern and colours, and the change shows at once.
 
 ![All eight themes, with sample numbers](themes.png)
 
