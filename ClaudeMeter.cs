@@ -254,6 +254,8 @@ namespace ClaudeMeter
             if (l.Kind != Kind || l.Expired(now)) return false;
             // The reported reset time can shift slightly between reads, so only a big jump is a new window.
             long window = l.ResetsAt.HasValue ? l.ResetsAt.Value.Ticks : 0;
+            if (Fired && window == 0) window = FiredWindow; // the time can be missing for a moment
+            if (Fired && FiredWindow == 0) FiredWindow = window;
             if (Fired && Math.Abs(window - FiredWindow) > TimeSpan.FromMinutes(30).Ticks) Fired = false;
             if (100 - l.Used > Left) { Fired = false; return false; }
             if (Fired || !On) return false;
@@ -489,7 +491,7 @@ namespace ClaudeMeter
             {
                 string t = "Waking the cogitator...";
                 if (v.State == State.NotInstalled || v.State == State.SignedOut) t = "Click to set up";
-                else if (v.State == State.NoPlanData) t = "No plan usage found";
+                else if (v.State == State.NoPlanData) t = "No usage data. Click to retry";
                 else if (v.State == State.Failed) t = "Can't read usage. Click to retry";
                 add(Look.Label, t, Parchment, 10);
                 return list;
@@ -890,7 +892,7 @@ namespace ClaudeMeter
         Report report;
         string detail = "";
         DateTime readAt = DateTime.MinValue, triedAt = DateTime.MinValue;
-        bool busy, quitting, updating;
+        bool busy, again, quitting, updating;
         Updater.Release update;
         DateTime updateCheckedAt = DateTime.MinValue;
         Rectangle seal, close;
@@ -973,8 +975,9 @@ namespace ClaudeMeter
 
         void BeginRead()
         {
-            if (busy) return;
+            if (busy) { again = true; return; }
             busy = true;
+            again = false;
             triedAt = DateTime.UtcNow;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -991,6 +994,7 @@ namespace ClaudeMeter
         void EndRead(State s, Report r, string d)
         {
             busy = false;
+            if (again) BeginRead();
             state = s;
             detail = d;
             if (s == State.Ready) { report = r; readAt = DateTime.UtcNow; CheckAlerts(); }
@@ -1009,7 +1013,7 @@ namespace ClaudeMeter
                 foreach (Alert a in settings.Alerts)
                 {
                     bool was = a.Fired;
-                    if (a.Check(l, now)) fire = true; // several points passed at once make one alert
+                    if (a.Check(l, now)) fire = changed = true; // several points passed at once make one alert
                     if (a.Fired != was) changed = true;
                 }
                 if (fire) ShowAlert(l, now);
@@ -1152,7 +1156,7 @@ namespace ClaudeMeter
             }
             if (state == State.Failed && detail.Length > 0) menu.Items.Add(detail).Enabled = false;
             if (state == State.NoPlanData)
-                menu.Items.Add("This sign-in shows no plan limits. A Claude paid plan is needed.").Enabled = false;
+                menu.Items.Add("Claude sent no plan limits. Check your internet, and that this account has a paid plan.").Enabled = false;
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
 
             if (update != null) Add("Update to " + update.Version, false, delegate { InstallUpdate(); });

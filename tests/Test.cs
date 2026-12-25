@@ -15,6 +15,8 @@ class T{
   Eq(al.Check(L,now),false,"30 left");L.Used=75;Eq(al.Check(L,now),true,"25 left fires");Eq(al.Check(L,now),false,"once");
   L.ResetsAt=now.AddDays(3).AddSeconds(2);L.Used=80;Eq(al.Check(L,now),false,"jitter");L.ResetsAt=now.AddDays(10);Eq(al.Check(L,now.AddDays(7)),true,"new window");
   L.Used=1;al.Check(L,now);L.Used=90;Eq(al.Check(L,now),true,"rearmed");Eq(new Alert{Kind="session",Left=50}.Check(L,now),false,"other kind");Eq(new Alert{Kind="weekly_all",Left=50,On=false}.Check(L,now),false,"off");
+  L=new Limit{Kind="weekly_all",Used=80,ResetsAt=now.AddDays(3)};al=new Alert{Kind="weekly_all",Left=25};al.Check(L,now);L.ResetsAt=null;Eq(al.Check(L,now),false,"no reset time");L.ResetsAt=now.AddDays(3);Eq(al.Check(L,now),false,"time is back");
+  L.ResetsAt=null;al=new Alert{Kind="weekly_all",Left=25};Eq(al.Check(L,now),true,"fires without time");L.ResetsAt=now.AddDays(3);Eq(al.Check(L,now),false,"time arrives later");
   string H=new string('a',64);Func<string,string> rel=u=>"{\"tag_name\":\"v1.2.0\",\"assets\":[{\"name\":\"ClaudeMeter.exe\",\"browser_download_url\":\""+u+"\",\"digest\":\"sha256:"+H+"\"}]}";
   var R=Updater.Parse(rel("https://github.com/"+Updater.Repo+"/releases/download/v1.2.0/ClaudeMeter.exe"));Eq(R.Version,new Version(1,2,0),"ver");Eq(R.Sha256,H,"sha");
   Eq(Updater.Parse(rel("https://evil.example/x.exe")),null,"other host");Eq(Updater.Parse("{}"),null,"none");
