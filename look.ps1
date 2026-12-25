@@ -14,13 +14,14 @@ $script:n = 0
 $sheet = New-Object System.Drawing.Bitmap 1500, 2100
 $g = [System.Drawing.Graphics]::FromImage($sheet)
 function Shot($name) { $x = ($script:n % 2) * 750; $y = [Math]::Floor($script:n / 2) * 525; $g.CopyFromScreen($b.Right - 745, $b.Bottom - 520, $x, $y, (New-Object System.Drawing.Size 745, 520)); $script:n++ }
-function Win { $r = New-Object U+R; $h = [U]::FindWindow($null, "Claude Meter"); [U]::GetWindowRect($h, [ref]$r) | Out-Null; Write-Host "window $($r.L),$($r.T) $($r.Ri),$($r.B) visible $([U]::IsWindowVisible($h))"; $r }
+function Win { $r = New-Object U+R; $h = [U]::FindWindow([NullString]::Value, "Claude Meter"); [U]::GetWindowRect($h, [ref]$r) | Out-Null; Write-Host "window $($r.L),$($r.T) $($r.Ri),$($r.B) visible $([U]::IsWindowVisible($h))"; $r }
 function To($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; [U]::mouse_event(1, 1, 0, 0, 0); Start-Sleep -Milliseconds 150 }
 function Click { [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, 0) }
 function Right { [U]::mouse_event(8, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [U]::mouse_event(16, 0, 0, 0, 0) }
 Write-Host "screen $b"
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-$p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 7
+Get-Process SystemPropertiesPerformance, SystemSettingsAdminFlows -ErrorAction SilentlyContinue | Stop-Process
+$p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 13
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
 To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
 Right; Start-Sleep -Milliseconds 900; To ($cx + 20) ($cy - 398); Start-Sleep -Milliseconds 900; Shot menu

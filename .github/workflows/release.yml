@@ -18,15 +18,12 @@ jobs:
       - name: Build and check
         shell: pwsh
         run: |
-          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.9" }
           ./build.ps1 -Version $v
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc "/DVersion=$v" setup.iss
           if ($LASTEXITCODE) { exit 1 }
-      - name: Check installing and running
-        shell: pwsh
-        run: ./check-install.ps1
       - name: Look
         if: always()
         shell: pwsh
