@@ -70,7 +70,19 @@ Right-click and choose **Themes...** There are 22, on three pages. Each one has 
 | Cursed Energy | Jujutsu Kaisen: ink and a blue eye |
 | Unit-01 | Evangelion: violet armour, neon green |
 
-All the artwork is drawn in code for this app (`Themes.cs`, `ThemesWarhammer.cs` and `ThemesAnime.cs`). None of it is copied from a game or a show.
+All the artwork is drawn in code for this app (`Themes.cs`, `ThemesWarhammer.cs`, `ThemesAnime.cs` and `Motion.cs`). None of it is copied from a game or a show.
+
+### Moving themes
+
+Every theme has its own animation, which runs behind the numbers: leaves blow through Hidden Leaf, snow falls on the Space Wolves, blood drips for the Blood Angels.
+
+![Six themes in motion, with sample numbers](motion.gif)
+
+The animation rests while the meter is hidden, while something fills the screen, and while the PC is locked. To turn it off, right-click and untick **Animate the theme**.
+
+### A new theme every few hours
+
+In **Themes...**, tick **Next theme every** and set the hours, from 1 to 48. The meter then goes through all 22 themes in turn. Picking one yourself starts the count again.
 
 ## Transparency
 
