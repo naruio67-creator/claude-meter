@@ -6,4 +6,4 @@ cd "$(dirname "$0")"
 mcs -langversion:7 -optimize+ -platform:anycpu -target:winexe -nostdlib -noconfig -lib:"$1" \
   -r:mscorlib.dll -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll -r:System.Web.Extensions.dll \
   -win32icon:meter.ico -resource:fonts/MeterCinzel.ttf,MeterCinzel.ttf -resource:fonts/ShareTechMono-Regular.ttf,ShareTechMono-Regular.ttf \
-  -out:"$2/ClaudeMeter.exe" ClaudeMeter.cs Themes.cs
+  -out:"$2/ClaudeMeter.exe" ClaudeMeter.cs Themes.cs Projects.cs

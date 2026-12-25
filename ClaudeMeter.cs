@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.4.0")]
+[assembly: AssemblyVersion("0.0.5.0")]
 
 namespace ClaudeMeter
 {
@@ -277,6 +277,8 @@ namespace ClaudeMeter
         public int StripFromRight; // how far the taskbar plate was dragged away from the clock
         public int RefreshMinutes = 2;
         public string Theme = "Imperium";
+        public List<string> HiddenProjects = new List<string>();
+        public int RotateSeconds = 8;
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -289,6 +291,8 @@ namespace ClaudeMeter
             try { s = new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName)); }
             catch (Exception) { }
             s = s ?? new Settings();
+            s.HiddenProjects = s.HiddenProjects ?? new List<string>();
+            s.RotateSeconds = Math.Max(3, Math.Min(60, s.RotateSeconds));
             s.RefreshMinutes = Math.Max(1, Math.Min(60, s.RefreshMinutes));
             if (s.Alerts == null || s.Alerts.Count != 4) s.Alerts = DefaultAlerts();
             return s;
@@ -391,6 +395,9 @@ namespace ClaudeMeter
         public bool Stale;
         public DateTime Now = DateTime.UtcNow;
         public bool ShowUsed, Compact;
+        public List<Project> Projects = new List<Project>(); // one is shown at a time
+        public int ProjectAt;
+        public float Fade = 1; // how far the shown project has appeared
     }
 
     // The fonts are built into the program, so the bar looks the same on every PC.
@@ -481,6 +488,8 @@ namespace ClaudeMeter
             public Color Color;
             public float Gap; // space after it
             public float X, W;
+            public string[] Same; // texts that take turns here, so that the bar keeps its width
+            public float Alpha = 1, Shift;
         }
 
         static List<Piece> Pieces(View v)
@@ -523,9 +532,27 @@ namespace ClaudeMeter
                 add(Look.Quiet, v.Report.ExtraLimit.HasValue
                     ? "of " + Money(v.Report.ExtraLimit.Value, v.Report.Currency) : "spent", Faded, 10);
             }
+            if (v.Projects.Count > 0)
+            {
+                Project now = v.Projects[v.ProjectAt % v.Projects.Count];
+                int most = v.Compact ? 12 : 20;
+                if (!v.Compact) add(Look.Rivet, "", Brass, 10);
+                add(Look.Label, Short(now.Name, most), Parchment, 6);
+                list[list.Count - 1].Same = v.Projects.ConvertAll(q => Short(q.Name, most)).ToArray();
+                list[list.Count - 1].Alpha = v.Fade;
+                add(Look.Screen, now.Percent + "%", ProjectColor(now), v.Compact ? 10 : 6);
+                list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.Percent + "%").ToArray();
+                list[list.Count - 1].Alpha = v.Fade;
+                if (!v.Compact) add(Look.Quiet, "done", Faded, 10);
+            }
             if (v.Stale && !v.Compact) { add(Look.Rivet, "", Brass, 10); add(Look.Label, "Not updated", Warn, 10); }
             return list;
         }
+
+        // Progress is no warning, so it keeps to the theme's metal until it is finished.
+        static Color ProjectColor(Project p) { return p.Percent >= 100 ? Good : BrassLight; }
+
+        public static string Short(string text, int most) { return text.Length <= most ? text : text.Substring(0, most - 1).TrimEnd() + "\u2026"; }
 
         // Draws the bar and reports where its two buttons are. s is the display scale.
         public static Bitmap Draw(View v, float s, out Rectangle seal, out Rectangle close)
@@ -547,6 +574,9 @@ namespace ClaudeMeter
                     {
                         p.X = x;
                         p.W = p.Look == Look.Rivet ? 5 : g.MeasureString(p.Text, fontOf(p), 4000, fmt).Width;
+                        float own = p.W;
+                        if (p.Same != null) foreach (string t in p.Same) p.W = Math.Max(p.W, g.MeasureString(t, fontOf(p), 4000, fmt).Width);
+                        p.Shift = p.W - own;
                         if (p.Look == Look.Screen) p.W += 14;
                         x += p.W + p.Gap;
                     }
@@ -568,19 +598,13 @@ namespace ClaudeMeter
                     {
                         if (p.Look == Look.Rivet) { Rivet(g, p.X + 2.5f, mid, 2.8f); continue; }
                         Font f = fontOf(p);
-                        float th = g.MeasureString("H", f, 4000, fmt).Height;
                         if (p.Look == Look.Screen)
                         {
                             Screen(g, new RectangleF(p.X, mid - 13, p.W, 26), p.Color);
-                            using (var glow = new SolidBrush(Color.FromArgb(45, p.Color)))
-                                foreach (var o in new[] { new PointF(-1, 0), new PointF(1, 0), new PointF(0, -1), new PointF(0, 1) })
-                                    g.DrawString(p.Text, f, glow, p.X + 7 + o.X, mid - th / 2 + o.Y, fmt);
-                            using (var b = new SolidBrush(p.Color)) g.DrawString(p.Text, f, b, p.X + 7, mid - th / 2, fmt);
+                            Glow(g, p.Text, f, Color.FromArgb((int)(255 * p.Alpha), p.Color), p.X + p.W / 2, mid);
                             continue;
                         }
-                        using (var shade = new SolidBrush(Color.FromArgb(200, 0, 0, 0)))
-                            g.DrawString(p.Text, f, shade, p.X, mid - th / 2 + 1, fmt);
-                        using (var b = new SolidBrush(p.Color)) g.DrawString(p.Text, f, b, p.X, mid - th / 2, fmt);
+                        Write(g, p.Text, f, Color.FromArgb((int)(255 * p.Alpha), p.Color), p.X + p.Shift, mid, false);
                     }
 
                     double left = -1;
@@ -608,9 +632,9 @@ namespace ClaudeMeter
             if (v.Report != null)
                 foreach (Limit l in v.Report.Limits)
                     if (l.Kind == "session" || l.Kind == "weekly_all") shown.Add(l);
-            const float Cell = 60, Start = 43;
+            const float Cell = 60, Wide = 84, Start = 43;
             string message = v.State == State.Loading ? "Waking..." : v.State == State.NotInstalled || v.State == State.SignedOut ? "Set up" : "No data";
-            float width = Start + (shown.Count == 0 ? 74 : shown.Count * (Cell + 5)) + 6;
+            float width = Start + (shown.Count == 0 ? 74 : shown.Count * (Cell + 5)) + (v.Projects.Count > 0 ? Wide + 5 : 0) + 6;
             var bmp = new Bitmap((int)Math.Ceiling(width * u), h, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(bmp))
             using (var tiny = Fonts.Make(Fonts.Gothic, 9.5f))
@@ -635,6 +659,25 @@ namespace ClaudeMeter
                     float share = known ? (float)(v.ShowUsed ? l.Used : 100 - l.Used) / 100 : 0;
                     using (var track = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(track, x + 5, 31, Cell - 10, 2);
                     using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Cell - 10) * share, 2);
+                }
+                if (v.Projects.Count > 0)
+                {
+                    int at = v.ProjectAt % v.Projects.Count, n = v.Projects.Count;
+                    Project p = v.Projects[at];
+                    Color c = ProjectColor(p), faded = Color.FromArgb((int)(255 * v.Fade), c);
+                    float x = width - Wide - 11, middle = x + Wide / 2;
+                    Screen(g, new RectangleF(x, 5, Wide, 30), c);
+                    string name = p.Name;
+                    for (int most = 18; most > 3 && g.MeasureString(name, tiny, 4000, StringFormat.GenericTypographic).Width > Wide - 10; most--) name = Short(p.Name, most);
+                    Write(g, name, tiny, Color.FromArgb(faded.A, Parchment), middle, 11.5f, true);
+                    Glow(g, p.Percent + "%", big, faded, middle, 22.5f);
+                    using (var track = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(track, x + 5, 31, Wide - 10, 2);
+                    using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Wide - 10) * p.Percent / 100f, 2);
+                    // One dot for each project, with the shown one lit.
+                    if (n > 1 && n <= 6)
+                        for (int i = 0; i < n; i++)
+                            using (var dot = new SolidBrush(i == at ? c : Blend(Color.Black, Brass, 0.55f)))
+                                g.FillEllipse(dot, x + Wide - 8, 22.5f - (n - 1) * 1.8f + i * 3.6f - 1.2f, 2.4f, 2.4f);
                 }
                 Dial(g, 20, 20, 19.5f, WeekLeft(v));
             }
@@ -722,7 +765,7 @@ namespace ClaudeMeter
         {
             SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
             if (centre) x -= size.Width / 2;
-            using (var shade = new SolidBrush(Color.FromArgb(200, 0, 0, 0))) g.DrawString(text, f, shade, x, y - size.Height / 2 + 1, StringFormat.GenericTypographic);
+            using (var shade = new SolidBrush(Color.FromArgb(200 * c.A / 255, 0, 0, 0))) g.DrawString(text, f, shade, x, y - size.Height / 2 + 1, StringFormat.GenericTypographic);
             using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y - size.Height / 2, StringFormat.GenericTypographic);
         }
 
@@ -732,7 +775,7 @@ namespace ClaudeMeter
             SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
             x -= size.Width / 2;
             y -= size.Height / 2;
-            using (var glow = new SolidBrush(Color.FromArgb(45, c)))
+            using (var glow = new SolidBrush(Color.FromArgb(45 * c.A / 255, c)))
                 foreach (var o in new[] { new PointF(-1, 0), new PointF(1, 0), new PointF(0, -1), new PointF(0, 1) })
                     g.DrawString(text, f, glow, x + o.X, y + o.Y, StringFormat.GenericTypographic);
             using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y, StringFormat.GenericTypographic);
@@ -1043,6 +1086,8 @@ namespace ClaudeMeter
     class IronNumber : Control
     {
         int number;
+        public int Min = 0, Max = 99;
+        public string Unit = "%";
 
         public IronNumber(int value)
         {
@@ -1055,7 +1100,7 @@ namespace ClaudeMeter
         public int Value
         {
             get { return number; }
-            set { number = Math.Max(0, Math.Min(99, value)); Invalidate(); }
+            set { number = Math.Max(Min, Math.Min(Max, value)); Invalidate(); }
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -1079,7 +1124,7 @@ namespace ClaudeMeter
             {
                 int d = e.KeyCode >= Keys.D0 && e.KeyCode <= Keys.D9 ? e.KeyCode - Keys.D0
                     : e.KeyCode >= Keys.NumPad0 && e.KeyCode <= Keys.NumPad9 ? e.KeyCode - Keys.NumPad0 : -1;
-                if (d >= 0) Value = Value < 10 ? Value * 10 + d : d;
+                if (d >= 0) Value = Value * 10 + d <= Max ? Value * 10 + d : d;
             }
             base.OnKeyDown(e);
         }
@@ -1101,7 +1146,7 @@ namespace ClaudeMeter
                 g.DrawLine(pen, right - a, y, right + a, y);
                 g.DrawLine(pen, right, y - a, right, y + a);
             }
-            using (var f = Fonts.Make(Fonts.Machine, 18 * s)) Painter.Write(g, number + "%", f, Painter.Good, Width / 2f, h / 2 - 1, true);
+            using (var f = Fonts.Make(Fonts.Machine, 18 * s)) Painter.Write(g, number + Unit, f, Painter.Good, Width / 2f, h / 2 - 1, true);
         }
     }
 
@@ -1387,6 +1432,11 @@ namespace ClaudeMeter
         Point downAt, formAt;
         bool down, dragged;
         float scale = 1;
+        readonly System.Windows.Forms.Timer turn = new System.Windows.Forms.Timer(), fadeIn = new System.Windows.Forms.Timer();
+        List<Project> projects = new List<Project>(); // the ones to show
+        int projectAt;
+        float fade = 1;
+        bool readingProjects;
 
         public MeterForm()
         {
@@ -1412,6 +1462,14 @@ namespace ClaudeMeter
             timer.Tick += delegate { Tick(); };
             stripTimer.Interval = 500;
             stripTimer.Tick += delegate { KeepStrip(); };
+            turn.Tick += delegate { projectAt = (projectAt + 1) % Math.Max(1, projects.Count); fade = 0; fadeIn.Start(); };
+            fadeIn.Interval = 40;
+            fadeIn.Tick += delegate
+            {
+                fade = Math.Min(1, fade + 0.2f);
+                if (fade >= 1) fadeIn.Stop();
+                DrawMeter();
+            };
             SystemEvents.PowerModeChanged += Woke;
         }
 
@@ -1435,6 +1493,7 @@ namespace ClaudeMeter
             timer.Start();
             stripTimer.Enabled = settings.InTray;
             BeginRead();
+            ReadProjects();
             if (settings.CheckUpdates) CheckForUpdate(false);
         }
 
@@ -1489,7 +1548,7 @@ namespace ClaudeMeter
                 if (!Visible) Show();
                 Native.Paint(Handle, bmp, Location);
             }
-            Native.ToTop(Handle);
+            if (!menu.Visible) Native.ToTop(Handle);
         }
 
         // The taskbar comes forward whenever it is used, so the plate has to follow it.
@@ -1510,6 +1569,9 @@ namespace ClaudeMeter
                 if (!l.Expired(DateTime.UtcNow))
                     lines.Add(l.Name + ": " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left")
                         + (l.ResetsAt.HasValue ? ", resets in " + Painter.Countdown(l.ResetsAt.Value, DateTime.UtcNow) : ""));
+            for (int i = 0; i < projects.Count && i < 8; i++)
+                lines.Add(Painter.Short(projects[i].Name, 28) + ": " + projects[i].Percent + "% done"
+                    + (projects[i].Total > 0 ? ", " + projects[i].Done + " of " + projects[i].Total + " steps" : ""));
             int minutes = (int)(DateTime.UtcNow - readAt).TotalMinutes;
             lines.Add(minutes < 1 ? "Updated just now" : "Updated " + minutes + " min ago");
             details.Say("Claude usage", lines.ToArray(), 0, Bounds);
@@ -1535,6 +1597,30 @@ namespace ClaudeMeter
                     if (l.Expired(now) && l.ResetsAt.Value > triedAt) due = true;
             if (due) BeginRead();
             if (settings.CheckUpdates && now - updateCheckedAt > TimeSpan.FromHours(12)) CheckForUpdate(false);
+            ReadProjects();
+            Redraw();
+        }
+
+        void ReadProjects()
+        {
+            if (readingProjects) return;
+            readingProjects = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<Project> all = null;
+                try { all = Project.Load(Project.Dir); } catch (Exception) { }
+                try { BeginInvoke((Action)delegate { readingProjects = false; if (all != null) ShowProjects(all); }); }
+                catch (InvalidOperationException) { } // closed meanwhile
+            });
+        }
+
+        void ShowProjects(List<Project> all)
+        {
+            string current = projects.Count == 0 ? null : projects[projectAt % projects.Count].Name;
+            projects = all.FindAll(p => !settings.HiddenProjects.Contains(p.Name));
+            projectAt = Math.Max(0, projects.FindIndex(p => p.Name == current));
+            if (turn.Interval != settings.RotateSeconds * 1000) turn.Interval = settings.RotateSeconds * 1000;
+            if (turn.Enabled != projects.Count > 1) turn.Enabled = projects.Count > 1;
             Redraw();
         }
 
@@ -1652,6 +1738,11 @@ namespace ClaudeMeter
         {
             if (!IsHandleCreated) return;
             UpdateTray();
+            DrawMeter();
+        }
+
+        void DrawMeter()
+        {
             if (settings.InTray) { DrawStrip(); return; }
             using (var bmp = Painter.Draw(CurrentView(), scale, out seal, out close))
             {
@@ -1662,7 +1753,8 @@ namespace ClaudeMeter
 
         View CurrentView()
         {
-            return new View { State = state, Report = report, Stale = IsStale(), ShowUsed = settings.ShowUsed, Compact = settings.Compact };
+            return new View { State = state, Report = report, Stale = IsStale(), ShowUsed = settings.ShowUsed, Compact = settings.Compact,
+                Projects = projects, ProjectAt = projectAt, Fade = fade };
         }
 
         // Keeps the bar's bottom-right corner where it was put, and the bar on a screen.
@@ -1759,6 +1851,11 @@ namespace ClaudeMeter
             Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.InTray || settings.OnTop; });
             Add("Start with Windows", StartsWithWindows(), delegate { SetStartWithWindows(!StartsWithWindows()); });
             menu.Items.Add(new ToolStripSeparator());
+            Add("Projects...", false, delegate
+            {
+                using (var f = new ProjectForm(settings, Project.Dir)) f.ShowDialog();
+                ReadProjects();
+            });
             Add("Alerts...", false, delegate { using (var f = new AlertForm(settings, TestAlert)) f.ShowDialog(); if (report != null) CheckAlerts(); });
             Add("Set up or change account...", false, delegate { OpenSetup(); });
             menu.Items.Add(new ToolStripSeparator());
@@ -1893,7 +1990,7 @@ namespace ClaudeMeter
             if (disposing)
             {
                 SystemEvents.PowerModeChanged -= Woke;
-                tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose();
+                tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); turn.Dispose(); fadeIn.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose();
             }
             base.Dispose(disposing);
         }

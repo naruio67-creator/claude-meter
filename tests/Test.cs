@@ -38,6 +38,13 @@ class T{
   k("strip_setup",Painter.DrawStrip(new View{State=State.SignedOut,Now=now},1,44));
   k("notice",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},1));
   k("details",Painter.DrawNotice("Claude usage",new[]{"Session: 66% left, resets in 2h 5m","Weekly: 39% left, resets in 3d 4h","Updated just now"},1));
+  var pj=Project.Parse("A","# A\r\n- [x] one\r\n- [ ] two\r\n  * [X] three\r\n[ ] no\r\n- [link](x)\r\nProgress: 90%");Eq(pj.Done,2,"done");Eq(pj.Total,3,"steps");Eq(pj.Percent,66,"steps percent");
+  Eq(Project.Parse("B","notes\n**Progress:** 40 %\n").Percent,40,"by hand");Eq(Project.Parse("B","no number, in progress"),null,"no progress");Eq(Project.Parse("B","Progress: 400%").Percent,100,"cap");
+  string pd=Path.Combine(Path.GetTempPath(),"cm"+Guid.NewGuid());Eq(Project.Load(pd).Count,0,"no folder");Eq(Project.Add(pd," Kitchen: job? "),null,"add");Eq(Project.Add(pd,"Kitchen job")!=null,true,"twice");Eq(Project.Add(pd," ?. ")!=null,true,"no name");
+  var pl=Project.Load(pd);Eq(pl.Count,1,"one");Eq(pl[0].Name,"Kitchen job","clean name");File.AppendAllText(pl[0].Path,"my notes");pl[0].SetPercent(35);pl=Project.Load(pd);Eq(pl[0].Percent,35,"set");Eq(File.ReadAllText(pl[0].Path).EndsWith("my notes"),true,"notes kept");Directory.Delete(pd,true);
+  var ps=new System.Collections.Generic.List<Project>{new Project{Name="Claude Meter",Percent=80,Done=8,Total=10},new Project{Name="Red Seal study hub and exams",Percent=35},new Project{Name="Website",Percent=100}};
+  int bw=0;for(int i=0;i<3;i++)foreach(bool sm in new[]{false,true}){var pv=new View{State=State.Ready,Report=r,Now=now,Projects=ps,ProjectAt=i,Compact=sm};var pb=Painter.Draw(pv,2,out x,out y);if(!sm){if(i>0)Eq(pb.Width,bw,"steady width");bw=pb.Width;}
+   k("proj"+(sm?"s":"f")+i,pb);if(!sm)k("projt"+i,Painter.DrawStrip(pv,2,88));}
   Eq(Theme.Named("nonsense"),Theme.All[0],"unknown theme");Eq(Theme.Named(null),Theme.All[0],"no theme");
   foreach(Theme th in Theme.All){Theme.Now=Theme.Named(th.Name);Eq(Theme.Now,th,"theme "+th.Name);string n=th.Name.Replace(" ","").ToLower();
    k("theme_"+n+"_bar",Painter.Draw(new View{State=State.Ready,Report=r,Now=now},2,out x,out y));

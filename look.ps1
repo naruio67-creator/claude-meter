@@ -26,16 +26,17 @@ $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
 $c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms.SendKeys]
 $size = New-Object System.Drawing.Size 745, 520
 $wx = [int](($b.Width - 722) / 2); $wy = [int](($b.Height - 48 - 480) / 2)
-function Themes { $r = Win; To ([int](($r.L + $r.Ri) / 2)) ([int](($r.T + $r.B) / 2)); Right; Start-Sleep 1; $keys::SendWait("{UP 10}"); Start-Sleep -Milliseconds 300; $keys::SendWait("{ENTER}"); Start-Sleep 2 }
-Themes
-$c.CopyFromScreen($wx - 11, $wy - 20, 0, 0, $size)
-To ($wx + 194) ($wy + 200); Click; Start-Sleep 1; $c.CopyFromScreen($wx - 11, $wy - 20, 750, 0, $size)
-$keys::SendWait("{ESC}"); Start-Sleep 1; $script:n = 2
-$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; To ([int](($r.L + $r.Ri) / 2) + 2) $cy; Start-Sleep -Milliseconds 700; Shot bloodHover
-Right; Start-Sleep 1; $keys::SendWait("{UP 10}"); Start-Sleep -Milliseconds 400; Shot bloodMenu
-$keys::SendWait("{ENTER}"); Start-Sleep 2; To ($wx + 528) ($wy + 286); Click; Start-Sleep 1; $keys::SendWait("{ESC}"); Start-Sleep 1
-$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; $r = Win; To 300 200; Start-Sleep -Milliseconds 500; Shot mechBar
-To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; $keys::SendWait("{UP 10}{ENTER}"); Start-Sleep 2; To ($wx + 528) ($wy + 200); Click; Start-Sleep 1; $keys::SendWait("{ESC}"); Start-Sleep 1; To 300 200; Shot darkBar
+$docs = [Environment]::GetFolderPath("MyDocuments")
+$r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
+To $cx $cy; Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2
+$keys::SendWait("Kitchen job"); $keys::SendWait("{ENTER}"); Start-Sleep 1; $keys::SendWait("Kitchen job"); $keys::SendWait("{ENTER}"); Start-Sleep 1
+[IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n"); $keys::SendWait("Website"); $keys::SendWait("{ENTER}"); Start-Sleep 1
+$c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 0, 0, $size)
+$keys::SendWait("{ESC}"); Start-Sleep 2; $script:n = 1
+$r = Win; $cx = [int](($r.L + $r.Ri) / 2); To 300 200; Shot one; Start-Sleep 8; Shot two; Start-Sleep 8; Shot three
+To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
+Click; Start-Sleep 1; To 300 200; Win | Out-Null; Shot bar; Start-Sleep 8; Win | Out-Null; Shot bar2
+Get-ChildItem "$docs\Claude Projects" | % { "ok: $($_.Name)" }
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
