@@ -1106,23 +1106,29 @@ namespace ClaudeMeter
         }
 
         // The menu's font is built in, so Windows can't measure it for us.
-        public static void Arrange(ToolStripItemCollection items)
+        public static void Arrange(ToolStripDropDownMenu menu)
         {
+            ToolStripItemCollection items = menu.Items;
             float widest = 0;
             using (var probe = new Bitmap(1, 1))
             using (var g = Graphics.FromImage(probe))
                 foreach (ToolStripItem i in items)
                     using (var f = TextFont(i)) widest = Math.Max(widest, g.MeasureString(i.Text, f, 4000, StringFormat.GenericTypographic).Width);
+            int height = menu.Padding.Vertical, width = (int)widest + Iron.Px(68);
             foreach (ToolStripItem i in items)
             {
                 i.AutoSize = false;
                 i.Margin = Padding.Empty;
-                i.Size = new Size((int)widest + Iron.Px(68), Iron.Px(i is ToolStripSeparator ? 11 : "readout".Equals(i.Tag) ? 21 : 27));
+                i.Size = new Size(width, Iron.Px(i is ToolStripSeparator ? 11 : "readout".Equals(i.Tag) ? 21 : 27));
+                height += i.Height;
             }
+            menu.AutoSize = false;
+            menu.Size = new Size(width + menu.Padding.Horizontal, height);
         }
 
-        public static void Dress(ToolStripDropDown menu)
+        public static void Dress(ToolStripDropDownMenu menu)
         {
+            menu.ShowImageMargin = menu.ShowCheckMargin = false; // the ticks are drawn with the text
             menu.Renderer = new IronMenu();
             menu.BackColor = Iron.Metal;
             menu.Padding = new Padding(Iron.Px(5), Iron.Px(8), Iron.Px(5), Iron.Px(8));
@@ -1152,15 +1158,10 @@ namespace ClaudeMeter
             using (var f = TextFont(e.Item))
                 Painter.Write(e.Graphics, e.Item.Text, f, readout ? Painter.Good : Painter.Parchment, (readout ? 14 : 34) * Iron.Scale, e.Item.Height / 2f, false);
             var parent = e.Item as ToolStripMenuItem;
+            if (parent != null && parent.Checked) Painter.Tick(e.Graphics, 19 * Iron.Scale, e.Item.Height / 2f, 5 * Iron.Scale);
             if (parent == null || !parent.HasDropDownItems) return;
             float x = e.Item.Width - 18 * Iron.Scale, y = e.Item.Height / 2f, r = 4 * Iron.Scale;
             using (var b = new SolidBrush(Painter.BrassLight)) e.Graphics.FillPolygon(b, new[] { new PointF(x, y - r), new PointF(x + r, y), new PointF(x, y + r) });
-        }
-
-        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
-        {
-            Painter.Smooth(e.Graphics);
-            Painter.Tick(e.Graphics, 19 * Iron.Scale, e.Item.Height / 2f, 5 * Iron.Scale);
         }
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { } // drawn with the text
@@ -1678,7 +1679,8 @@ namespace ClaudeMeter
             Add(settings.InTray ? "Open the full bar" : "Shrink to tray", false, delegate { SetInTray(!settings.InTray); });
             Add("Refresh now", false, delegate { BeginRead(); });
             var every = new ToolStripMenuItem("Refresh by itself");
-            IronMenu.Dress(every.DropDown);
+            var choices = (ToolStripDropDownMenu)every.DropDown;
+            IronMenu.Dress(choices);
             foreach (int n in new[] { 1, 2, 5, 15 })
             {
                 int minutes = n;
@@ -1686,7 +1688,7 @@ namespace ClaudeMeter
                 choice.Click += delegate { settings.RefreshMinutes = minutes; settings.Save(); if (IsOld(minutes)) BeginRead(); };
                 every.DropDownItems.Add(choice);
             }
-            IronMenu.Arrange(every.DropDownItems);
+            IronMenu.Arrange(choices);
             menu.Items.Add(every);
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
@@ -1702,7 +1704,7 @@ namespace ClaudeMeter
             Add("Look for updates by itself", settings.CheckUpdates, delegate { settings.CheckUpdates = !settings.CheckUpdates; });
             menu.Items.Add(new ToolStripSeparator());
             Add("Quit", false, delegate { quitting = true; Close(); });
-            IronMenu.Arrange(menu.Items);
+            IronMenu.Arrange(menu);
         }
 
         void Readout(string text) { menu.Items.Add(new ToolStripMenuItem(text) { Enabled = false, Tag = "readout" }); }

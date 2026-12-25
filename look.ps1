@@ -27,12 +27,16 @@ To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
 Right; Start-Sleep -Milliseconds 900; To ($cx + 20) ($cy - 398); Start-Sleep -Milliseconds 900; Shot menu
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 1
 To $cx $cy; [U]::mouse_event(2, 0, 0, 0, 0); foreach ($d in 40, 90, 150) { To ($cx - $d) $cy }; [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; Win | Out-Null
-To 300 ($b.Bottom - 4); Click; Start-Sleep 1; Shot afterTaskbarClick; Win | Out-Null
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
-$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; Shot bar; $r = Win
+To 30 ($b.Bottom - 24); Click; Start-Sleep 2; To 30 ($b.Bottom - 24); Click; Start-Sleep 2; Shot afterStart
+$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Right; Start-Sleep 1; To ([int](($r.L + $r.Ri) / 2) + 30) ($cy - 346); Start-Sleep 1; Shot sub
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 1
+To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; $r = Win
 To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{UP}{UP}{UP}{UP}{UP}"); Start-Sleep -Milliseconds 500; Shot menu2
 [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
-$c = [System.Drawing.Graphics]::FromImage($sheet); $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 260), 750, 1050, (New-Object System.Drawing.Size 745, 520)); $script:n = 6
+$c = [System.Drawing.Graphics]::FromImage($sheet); $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 260), 750, 1050, (New-Object System.Drawing.Size 745, 520)); 
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{UP}{UP}{UP}{UP}{ENTER}"); Start-Sleep 2
+$c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 260), 0, 1575, (New-Object System.Drawing.Size 745, 520))
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
