@@ -23,7 +23,7 @@ class T{
   L.ResetsAt=null;al=new Alert{Kind="weekly_all",Left=25};Eq(al.Check(L,now),true,"fires without time");L.ResetsAt=now.AddDays(3);Eq(al.Check(L,now),false,"time arrives later");
   string H=new string('a',64);Func<string,string> rel=u=>"{\"tag_name\":\"v1.2.0\",\"assets\":[{\"name\":\"ClaudeMeter.exe\",\"browser_download_url\":\""+u+"\",\"digest\":\"sha256:"+H+"\"}]}";
   var R=Updater.Parse(rel("https://github.com/"+Updater.Repo+"/releases/download/v1.2.0/ClaudeMeter.exe"));Eq(R.Version,new Version(1,2,0),"ver");Eq(R.Sha256,H,"sha");
-  Eq(Updater.Parse(rel("https://evil.example/x.exe")),null,"other host");Eq(Updater.Parse("{}"),null,"none");
+  Eq(Updater.Parse(rel("https://evil.example/x.exe")).Url,null,"other host");Eq(Updater.Parse("{\"tag_name\":\"v1.2.0\",\"assets\":[]}").Url,null,"no files yet");Eq(Updater.Parse("{}"),null,"none");
   Eq(Updater.IsNewer(new Version(1,2),new Version(1,1,9,0)),true,"newer");Eq(Updater.IsNewer(new Version(1,0,0),new Version(1,0,0,0)),false,"same");
   Eq(Settings.DefaultAlerts().Count,4,"defaults");
   Action<string,View,float> d=(n,v,s)=>{v.Now=now;using(var b=Painter.Draw(v,s,out x,out y))b.Save(Path.Combine(a[0],n+".png"),ImageFormat.Png);};

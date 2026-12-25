@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.2.0")]
+[assembly: AssemblyVersion("0.0.3.0")]
 
 namespace ClaudeMeter
 {
@@ -331,14 +331,14 @@ namespace ClaudeMeter
             using (var c = Client()) return Parse(c.DownloadString("https://api.github.com/repos/" + Repo + "/releases/latest"));
         }
 
-        // Null when the release has no usable download.
+        // Url is null while GitHub is still building the download. Null when the reply is no release at all.
         public static Release Parse(string json)
         {
             var d = UsageReader.ParseObject(json);
             Version v;
             if (!Version.TryParse((UsageReader.Get(d, "tag_name") as string ?? "").TrimStart('v'), out v)) return null;
             var assets = UsageReader.Get(d, "assets") as IEnumerable;
-            if (assets == null) return null;
+            if (assets == null) return new Release { Version = v };
             foreach (object a in assets)
             {
                 string url = UsageReader.Get(a, "browser_download_url") as string ?? "";
@@ -347,7 +347,7 @@ namespace ClaudeMeter
                 if (!url.StartsWith("https://github.com/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase)) continue;
                 return new Release { Version = v, Url = url, Sha256 = digest.Substring(7) };
             }
-            return null;
+            return new Release { Version = v };
         }
 
         public static bool IsNewer(Version a, Version b)
@@ -1092,9 +1092,11 @@ namespace ClaudeMeter
                     BeginInvoke((Action)delegate
                     {
                         bool known = update != null;
-                        if (r != null) update = Updater.IsNewer(r.Version, Updater.Current) ? r : null;
+                        bool newer = r != null && Updater.IsNewer(r.Version, Updater.Current);
+                        if (r != null) update = newer && r.Url != null ? r : null;
                         if (update != null && (asked || !known))
                             Notify("Claude Meter " + update.Version + " is ready", "Click the purity seal, then Update.");
+                        else if (asked && newer) Notify("Claude Meter " + r.Version + " is almost ready", "GitHub is still preparing the download. Try again in a minute.");
                         else if (asked && failed) Notify("Couldn't check for updates", "No public release was reachable on GitHub.");
                         else if (asked) Notify("Claude Meter is up to date", "You have version " + Updater.Current.ToString(3) + ".");
                     });
