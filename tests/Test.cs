@@ -1,0 +1,29 @@
+using System;using System.Drawing;using System.Drawing.Imaging;using System.IO;using ClaudeMeter;
+class T{
+ static string J(string pct,string sev){return "{\"type\":\"system\"}\n{\"type\":\"assistant\",\"usage_report\":{\"session\":{},\"rate_limits\":{\"limits\":[{\"kind\":\"session\",\"group\":\"session\",\"percent\":34,\"resets_at\":\"2027-01-01T02:00:30.123456+00:00\",\"severity\":\"normal\",\"is_active\":false},{\"kind\":\"weekly_all\",\"group\":\"weekly\",\"percent\":"+pct+",\"resets_at\":\"2027-01-04T05:00:00Z\",\"severity\":\""+sev+"\",\"is_active\":true},{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":2,\"resets_at\":null,\"scope\":{\"model\":{\"display_name\":\"Fable\"}},\"severity\":\"normal\"}],\"extra_usage\":{\"is_enabled\":true,\"monthly_limit\":5000,\"used_credits\":1240,\"utilization\":24.8,\"currency\":\"USD\"}}}}\n";}
+ static int bad;static void Eq(object a,object b,string n){if(!Equals(a,b)){bad++;Console.WriteLine("FAIL "+n+": "+a+" != "+b);}}
+ static void Main(string[] a){
+  var now=new DateTime(2027,1,1,0,0,0,DateTimeKind.Utc);Rectangle x,y;
+  var r=UsageReader.Parse(J("60.2","warning"));
+  Eq(r.Limits.Count,3,"rows");Eq(r.Limits[0].Name,"Session","n");Eq(r.Limits[2].Name,"Fable","n2");
+  Eq(Painter.Percent(r.Limits[1],false),"39%","left");Eq(Painter.Percent(r.Limits[1],true),"61%","used");
+  Eq(Painter.Countdown(r.Limits[0].ResetsAt.Value,now),"2h 0m","cd");Eq(Painter.Countdown(r.Limits[1].ResetsAt.Value,now),"3d 5h","cd2");
+  Eq(r.ExtraUsed,12.4,"extra");Eq(r.ExtraLimit,50.0,"cap");
+  Eq(UsageReader.Parse("{\"type\":\"assistant\",\"usage_report\":{\"rate_limits\":null}}"),null,"null");Eq(UsageReader.Parse("junk usage_report {"),null,"junk");Eq(UsageReader.Parse(""),null,"empty");
+  Eq(r.Limits[0].Expired(now.AddHours(3)),true,"exp");
+  var al=new Alert{Kind="weekly_all",Left=25};var L=new Limit{Kind="weekly_all",Used=70,ResetsAt=now.AddDays(3)};
+  Eq(al.Check(L,now),false,"30 left");L.Used=75;Eq(al.Check(L,now),true,"25 left fires");Eq(al.Check(L,now),false,"once");
+  L.ResetsAt=now.AddDays(3).AddSeconds(2);L.Used=80;Eq(al.Check(L,now),false,"jitter");L.ResetsAt=now.AddDays(10);Eq(al.Check(L,now.AddDays(7)),true,"new window");
+  L.Used=1;al.Check(L,now);L.Used=90;Eq(al.Check(L,now),true,"rearmed");Eq(new Alert{Kind="session",Left=50}.Check(L,now),false,"other kind");Eq(new Alert{Kind="weekly_all",Left=50,On=false}.Check(L,now),false,"off");
+  string H=new string('a',64);Func<string,string> rel=u=>"{\"tag_name\":\"v1.2.0\",\"assets\":[{\"name\":\"ClaudeMeter.exe\",\"browser_download_url\":\""+u+"\",\"digest\":\"sha256:"+H+"\"}]}";
+  var R=Updater.Parse(rel("https://github.com/"+Updater.Repo+"/releases/download/v1.2.0/ClaudeMeter.exe"));Eq(R.Version,new Version(1,2,0),"ver");Eq(R.Sha256,H,"sha");
+  Eq(Updater.Parse(rel("https://evil.example/x.exe")),null,"other host");Eq(Updater.Parse("{}"),null,"none");
+  Eq(Updater.IsNewer(new Version(1,2),new Version(1,1,9,0)),true,"newer");Eq(Updater.IsNewer(new Version(1,0,0),new Version(1,0,0,0)),false,"same");
+  Eq(Settings.DefaultAlerts().Count,4,"defaults");
+  Action<string,View,float> d=(n,v,s)=>{v.Now=now;using(var b=Painter.Draw(v,s,out x,out y))b.Save(Path.Combine(a[0],n+".png"),ImageFormat.Png);};
+  d("1full",new View{State=State.Ready,Report=r},1);d("2full",new View{State=State.Ready,Report=r},2);
+  d("3small",new View{State=State.Ready,Report=r,Compact=true},2);d("4setup",new View{State=State.NotInstalled},2);
+  d("5stale",new View{State=State.Failed,Report=UsageReader.Parse(J("91","critical")),Stale=true,ShowUsed=true},1.5f);
+  d("6crit",new View{State=State.Ready,Report=UsageReader.Parse(J("91","critical"))},1);
+  foreach(int z in new[]{16,24,32,48,64,256})Painter.IconImage(z,0.75).Save(Path.Combine(a[0],"icon"+z+".png"),ImageFormat.Png);
+  Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}
