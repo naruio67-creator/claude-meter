@@ -1951,8 +1951,8 @@ namespace ClaudeMeter
                 List<Project> all = null;
                 try
                 {
-                    if (!moved) Project.Collect(Project.OldDir, Project.Dir);
-                    Project.Collect(Project.Inbox, Project.Dir);
+                    if (!moved) Project.Collect(Project.OldDir, Project.Dir, true);
+                    Project.Collect(Project.Inbox, Project.Dir, false);
                     Project.ClearFinished(Project.Dir, DateTime.UtcNow);
                     all = Project.Load(Project.Dir);
                     if (track) all.AddRange(chats.Read(Settings.Dir, DateTime.UtcNow));

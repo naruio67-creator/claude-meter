@@ -81,7 +81,7 @@ namespace ClaudeMeter
         }
 
         // Moves project files into the program's own folder, over older ones with the same name.
-        public static void Collect(string from, string dir)
+        public static void Collect(string from, string dir, bool last)
         {
             foreach (Project p in Load(from))
                 try
@@ -94,6 +94,7 @@ namespace ClaudeMeter
                 }
                 catch (IOException) { } // tried again soon
                 catch (UnauthorizedAccessException) { }
+            if (!last) return; // Claude may be about to save another one there
             try { if (Directory.Exists(from) && Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
