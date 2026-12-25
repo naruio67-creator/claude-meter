@@ -29,12 +29,19 @@ function Fresh($setup) {
   Write-Host "ok: installed $((Get-Item $app).VersionInfo.FileVersion), settings there $(Test-Path $cfg)"
   Start-Process $app
 }
-foreach ($v in "0.0.5", "0.0.6") { Invoke-WebRequest "https://github.com/naruio67-creator/claude-meter/releases/download/v$v/ClaudeMeterSetup.exe" -OutFile "$env:TEMP\s$v.exe" }
-Fresh "$env:TEMP\s0.0.5.exe"; Start-Sleep 5; Shot old5; Start-Sleep 12; Shot old5late
-Fresh "$env:TEMP\s0.0.6.exe"; Start-Sleep 5; Shot old6; Start-Sleep 12; Shot old6late
-Fresh "$pwd\out\ClaudeMeterSetup.exe"; Start-Sleep 5; Shot new; Start-Sleep 12; Shot newlate
+Fresh "$pwd\out\ClaudeMeterSetup.exe"; Start-Sleep 7; Shot fresh
 To ($b.Right - 120) ($b.Bottom - 48 - 50); Click; Start-Sleep 1; Shot clicked
-Get-Content "$cfg\settings.json"
+Get-Process ClaudeMeter | Stop-Process -Force; Start-Sleep 1
+Write-Host "ok: settings $(Get-Content "$cfg\settings.json")"
+'{"Theme":"Hidden Leaf"}' | Set-Content "$cfg\settings.json"
+Start-Process $app; Start-Sleep 7; Shot leaf; Start-Sleep 3; Shot leaf2
+To ($b.Right - 120) ($b.Bottom - 48 - 50); Click; Start-Sleep 1
+$r = Win; $x = $r.Ri - 300; $y = [int](($r.T + $r.B) / 2) - 4
+To $x $y; [U]::mouse_event(2, 0, 0, 0, 0); To $x ($y + 20); To ($x + 10) ($b.Bottom - 20); Start-Sleep 1; Shot over; [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; To 300 200; Start-Sleep 1; Win | Out-Null; Shot plate
+$docs = [Environment]::GetFolderPath("MyDocuments"); New-Item -ItemType Directory -Force "$docs\Claude Projects" | Out-Null
+[IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n"); Start-Sleep 24; Shot project
+Write-Host "ok: list $(Get-Content "$cfg\Projects\Claude Meter.md")"
+Write-Host "alive $(@(Get-Process ClaudeMeter).Count) cpu $((Get-Process ClaudeMeter).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
 $ep = New-Object System.Drawing.Imaging.EncoderParameters 1; $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]85)
 $m = New-Object System.IO.MemoryStream; $sheet.Save($m, $enc, $ep); $t = [Convert]::ToBase64String($m.ToArray())
