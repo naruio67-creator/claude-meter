@@ -51,5 +51,10 @@ class T{
    k("theme_"+n+"_strip",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},2,88));k("theme_"+n+"_strip1",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},1,44));
    k("theme_"+n+"_note",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},2));
    k("theme_"+n+"_icon",Painter.IconImage(16,0.5));k("theme_"+n+"_dial",Painter.IconImage(256,0.6));}
-  Theme.Now=Theme.All[0];
+  Theme.Now=Theme.All[0];Eq(Theme.All.Count,22,"themes");Eq(Theme.All.FindAll(q=>q.Set=="Anime").Count,7,"anime");
+  var names=new System.Collections.Generic.HashSet<string>();foreach(Theme th in Theme.All)Eq(names.Add(th.Name),true,"name twice "+th.Name);
+  foreach(bool sm in new[]{false,true})foreach(float cl in new[]{0f,0.5f,1f}){var cv=new View{State=State.Ready,Report=r,Now=now,Compact=sm,Clear=cl};var cb=Painter.Draw(cv,1,out x,out y);
+   int pa=cb.GetPixel(cb.Width-32-34,16).A;Eq(cl==0?pa==255:cl==1?pa>=3&&pa<=6:pa>120&&pa<136,true,"plate alpha "+pa+" at "+cl);Eq((int)cb.GetPixel(31,31).A,255,"dial stays");k("clear"+(sm?"s":"f")+(int)(cl*100),cb);
+   k("cleart"+(int)(cl*100),Painter.DrawStrip(cv,1,44));}
+  Eq(TransparencyForm.Whole(0),(byte)255,"solid");Eq(TransparencyForm.Whole(50),(byte)128,"half");Eq(TransparencyForm.Whole(100),(byte)26,"never gone");
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}
