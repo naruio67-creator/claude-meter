@@ -80,17 +80,21 @@ Right-click and choose **Transparency...** The full bar, the small bar and the t
 
 With **Keep the numbers solid** ticked, only the plate fades and the numbers stay easy to read, even at 100%. Untick it to fade everything together.
 
-## Projects
+## Projects and chats
 
 The meter can also show how far along your projects are. With more than one, they take turns in the same spot, so the bar stays small.
 
-![Three projects taking turns, with sample numbers](projects.png)
+![Projects and a chat taking turns, with sample numbers](projects.png)
 
-Right-click and choose **Projects...** to add a project, set its progress, hide it, or change how long each one is shown.
+Right-click and choose **Projects and chats...** to add a project, set its progress, hide it, or change how long each one is shown.
 
-Each project is a small file in **Documents\Claude Projects**, so Claude can keep it up to date for you. Ask it, for example: "Keep a checklist for this project in Documents\Claude Projects\Website.md and tick off each step as you finish it." The progress is the share of ticked steps, and the meter picks up changes within about 20 seconds. A file without a checklist can say `Progress: 40%` instead.
+Claude can keep the progress up to date for you. Ask it, for example: "Keep a checklist for this project in Documents\Claude Meter\Projects\Website.md, with every step in it. Save the whole list there again each time you finish a step." The meter picks the file up within about 20 seconds, keeps it with its own settings and leaves nothing behind in Documents. The progress is the share of ticked steps (`- [x]`). A file without a checklist can say `Progress: 40%` instead.
 
-The meter cannot read progress from claude.ai by itself, because Anthropic offers no documented way for an app to do that.
+These files are temporary: a finished project shows 100% for a day, then its file goes to the Recycle Bin by itself.
+
+**Claude Code chats** running on the same PC show up by themselves: working, waiting for you, then done for ten minutes. They have no percentage, because Claude Code reports only what a chat is doing. Turn them off in the same window.
+
+Any other Claude chat that can save files on your PC can keep a checklist as described above. Chats that only live on claude.ai can't be followed. The meter cannot read progress from claude.ai by itself, because Anthropic offers no documented way for an app to do that.
 
 ## Alerts
 

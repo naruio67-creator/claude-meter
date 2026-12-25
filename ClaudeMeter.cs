@@ -107,7 +107,7 @@ namespace ClaudeMeter
             return State.Failed;
         }
 
-        static bool Run(string exe, string args, string workDir, int timeoutMs, out string output, out string error)
+        public static bool Run(string exe, string args, string workDir, int timeoutMs, out string output, out string error)
         {
             output = "";
             error = "";
@@ -281,6 +281,8 @@ namespace ClaudeMeter
         public bool SolidText = true;                // only the plate behind the numbers fades
         public List<string> HiddenProjects = new List<string>();
         public int RotateSeconds = 8;
+        public bool TrackChats = true;
+        public bool ProjectsMoved; // out of the folder that 0.0.5 used
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -548,17 +550,22 @@ namespace ClaudeMeter
                 add(Look.Label, Short(now.Name, most), Parchment, 6);
                 list[list.Count - 1].Same = v.Projects.ConvertAll(q => Short(q.Name, most)).ToArray();
                 list[list.Count - 1].Alpha = v.Fade;
-                add(Look.Screen, now.Percent + "%", ProjectColor(now), v.Compact ? 10 : 6);
-                list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.Percent + "%").ToArray();
+                add(Look.Screen, now.Reading, ProjectColor(now), v.Compact ? 10 : 6);
+                list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.Reading).ToArray();
                 list[list.Count - 1].Alpha = v.Fade;
-                if (!v.Compact) add(Look.Quiet, "done", Faded, 10);
+                if (!v.Compact) { add(Look.Quiet, now.State == null ? "done" : "", Faded, 10); list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.State == null ? "done" : "").ToArray(); }
             }
             if (v.Stale && !v.Compact) { add(Look.Rivet, "", Brass, 10); add(Look.Label, "Not updated", Warn, 10); }
             return list;
         }
 
         // Progress is no warning, so it keeps to the theme's metal until it is finished.
-        static Color ProjectColor(Project p) { return p.Percent >= 100 ? Good : BrassLight; }
+        static Color ProjectColor(Project p)
+        {
+            if (p.State == ChatWatch.Waiting) return Warn;
+            if (p.State == ChatWatch.Failed) return Bad;
+            return p.Percent >= 100 || p.State == ChatWatch.Finished ? Good : BrassLight;
+        }
 
         public static string Short(string text, int most) { return text.Length <= most ? text : text.Substring(0, most - 1).TrimEnd() + "\u2026"; }
 
@@ -741,7 +748,7 @@ namespace ClaudeMeter
             if (v.Report != null)
                 foreach (Limit l in v.Report.Limits)
                     if (l.Kind == "session" || l.Kind == "weekly_all") shown.Add(l);
-            const float Cell = 60, Wide = 84, Start = 43;
+            const float Cell = 60, Wide = 94, Start = 43;
             string message = v.State == State.Loading ? "Waking..." : v.State == State.NotInstalled || v.State == State.SignedOut ? "Set up" : "No data";
             float width = Start + (shown.Count == 0 ? 74 : shown.Count * (Cell + 5)) + (v.Projects.Count > 0 ? Wide + 5 : 0) + 6;
             grid = u;
@@ -762,7 +769,7 @@ namespace ClaudeMeter
             {
                 glass.Add(new RectangleF(Snap(width - Wide - 11), Snap(5), Snap(Wide), Snap(30)));
                 colors.Add(ProjectColor(project));
-                shares.Add(project.Percent / 100f);
+                shares.Add(project.State == ChatWatch.Finished ? 1 : project.Percent / 100f);
             }
             double left = WeekLeft(v);
             var key = new StringBuilder(left + "|" + v.ProjectAt + "|" + v.Projects.Count + "|");
@@ -809,7 +816,7 @@ namespace ClaudeMeter
                 {
                     string name = project.Name;
                     for (int most = 18; most > 3 && g.MeasureString(name, tiny, 4000, StringFormat.GenericTypographic).Width > Wide - 10; most--) name = Short(project.Name, most);
-                    cell(name, project.Percent + "%", colors[shown.Count], glass[shown.Count].X + Wide / 2, v.Fade);
+                    cell(name, project.Reading, colors[shown.Count], glass[shown.Count].X + Wide / 2, v.Fade);
                 }
             }
             grid = 0;
@@ -1769,6 +1776,7 @@ namespace ClaudeMeter
         int projectAt;
         float fade = 1;
         bool readingProjects;
+        readonly ChatWatch chats = new ChatWatch(); // used only while reading projects
 
         public MeterForm()
         {
@@ -1902,8 +1910,7 @@ namespace ClaudeMeter
                     lines.Add(l.Name + ": " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left")
                         + (l.ResetsAt.HasValue ? ", resets in " + Painter.Countdown(l.ResetsAt.Value, DateTime.UtcNow) : ""));
             for (int i = 0; i < projects.Count && i < 8; i++)
-                lines.Add(Painter.Short(projects[i].Name, 28) + ": " + projects[i].Percent + "% done"
-                    + (projects[i].Total > 0 ? ", " + projects[i].Done + " of " + projects[i].Total + " steps" : ""));
+                lines.Add(Painter.Short(projects[i].Name, 28) + ": " + projects[i].Phrase);
             int minutes = (int)(DateTime.UtcNow - readAt).TotalMinutes;
             lines.Add(minutes < 1 ? "Updated just now" : "Updated " + minutes + " min ago");
             details.Say("Claude usage", lines.ToArray(), 0, Bounds);
@@ -1937,10 +1944,20 @@ namespace ClaudeMeter
         {
             if (readingProjects) return;
             readingProjects = true;
+            bool moved = settings.ProjectsMoved, track = settings.TrackChats;
+            settings.ProjectsMoved = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Project> all = null;
-                try { all = Project.Load(Project.Dir); } catch (Exception) { }
+                try
+                {
+                    if (!moved) Project.Collect(Project.OldDir, Project.Dir);
+                    Project.Collect(Project.Inbox, Project.Dir);
+                    Project.ClearFinished(Project.Dir, DateTime.UtcNow);
+                    all = Project.Load(Project.Dir);
+                    if (track) all.AddRange(chats.Read(Settings.Dir, DateTime.UtcNow));
+                }
+                catch (Exception) { }
                 try { BeginInvoke((Action)delegate { readingProjects = false; if (all != null) ShowProjects(all); }); }
                 catch (InvalidOperationException) { } // closed meanwhile
             });
@@ -1949,7 +1966,7 @@ namespace ClaudeMeter
         void ShowProjects(List<Project> all)
         {
             string current = projects.Count == 0 ? null : projects[projectAt % projects.Count].Name;
-            projects = all.FindAll(p => !settings.HiddenProjects.Contains(p.Name));
+            projects = all.FindAll(p => p.State != null || !settings.HiddenProjects.Contains(p.Name));
             projectAt = Math.Max(0, projects.FindIndex(p => p.Name == current));
             if (turn.Interval != settings.RotateSeconds * 1000) turn.Interval = settings.RotateSeconds * 1000;
             if (turn.Enabled != projects.Count > 1) turn.Enabled = projects.Count > 1;
@@ -2189,7 +2206,7 @@ namespace ClaudeMeter
             Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.InTray || settings.OnTop; });
             Add("Start with Windows", StartsWithWindows(), delegate { SetStartWithWindows(!StartsWithWindows()); });
             menu.Items.Add(new ToolStripSeparator());
-            Add("Projects...", false, delegate
+            Add("Projects and chats...", false, delegate
             {
                 using (var f = new ProjectForm(settings, Project.Dir)) f.ShowDialog();
                 ReadProjects();
@@ -2365,6 +2382,16 @@ namespace ClaudeMeter
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, int flags);
 
         // Keeps the size and place, and doesn't take the keyboard.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct FileJob { public IntPtr Window; public int Do; public string From, To; public short Flags; public bool Stopped; public IntPtr Names; public string Title; }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref FileJob job);
+
+        public static void Recycle(string file)
+        {
+            var job = new FileJob { Do = 3 /* delete */, From = file + "\0", Flags = 0x40 | 0x10 | 0x4 | 0x400 /* can be undone, and asks and shows nothing */ };
+            SHFileOperation(ref job);
+        }
+
         public static void ToTop(IntPtr h) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
 
         // The main taskbar, and the part of it that holds the icons and the clock.
