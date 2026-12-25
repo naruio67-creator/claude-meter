@@ -30,6 +30,7 @@ namespace ClaudeMeter
         public Rim Rim;
         public Finish Finish;
         public Token Token;
+        public Motion Motion;
         public Color TrimLight, Trim, TrimDark; // edges, rivets, dial
         public Color PlateTop, PlateBottom;     // the bar
         public Color Metal, Button;             // windows and menu
@@ -44,7 +45,7 @@ namespace ClaudeMeter
         {
             new Theme
             {
-                Name = "Imperium", About = "Black iron, brass and bone",
+                Name = "Imperium", About = "Black iron, brass and bone", Motion = Motion.Sparks,
                 Corner = Corner.Cut, Emblem = Emblem.Skull, Rim = Rim.Cog, Finish = Finish.Plain, Token = Token.Wax,
                 TrimLight = Rgb(240, 207, 122), Trim = Rgb(184, 138, 58), TrimDark = Rgb(92, 62, 22),
                 PlateTop = Rgb(58, 55, 54), PlateBottom = Rgb(20, 18, 19), Metal = Rgb(32, 29, 30), Button = Rgb(54, 49, 48),
@@ -54,7 +55,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Ultramarines", About = "Cobalt, gold and laurels",
+                Name = "Ultramarines", About = "Cobalt, gold and laurels", Motion = Motion.Gleam,
                 Corner = Corner.Round, Emblem = Emblem.Omega, Rim = Rim.Laurel, Finish = Finish.Fluted, Token = Token.Wax,
                 TrimLight = Rgb(255, 226, 138), Trim = Rgb(208, 162, 62), TrimDark = Rgb(108, 72, 18),
                 PlateTop = Rgb(44, 92, 200), PlateBottom = Rgb(12, 30, 92), Metal = Rgb(14, 26, 64), Button = Rgb(28, 50, 112),
@@ -64,7 +65,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Blood Angels", About = "Crimson, gold and spilled blood",
+                Name = "Blood Angels", About = "Crimson, gold and spilled blood", Motion = Motion.Drops,
                 Corner = Corner.Scoop, Emblem = Emblem.BloodDrop, Rim = Rim.Gems, Finish = Finish.Drips, Token = Token.Wax,
                 TrimLight = Rgb(255, 224, 140), Trim = Rgb(212, 158, 58), TrimDark = Rgb(112, 64, 16),
                 PlateTop = Rgb(178, 26, 28), PlateBottom = Rgb(70, 6, 12), Metal = Rgb(44, 10, 14), Button = Rgb(88, 18, 22),
@@ -74,7 +75,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Dark Angels", About = "Forest green, bone and secrets",
+                Name = "Dark Angels", About = "Forest green, bone and secrets", Motion = Motion.Feathers,
                 Corner = Corner.Ogee, Emblem = Emblem.WingedSword, Rim = Rim.Points, Finish = Finish.Scales, Token = Token.Wax,
                 TrimLight = Rgb(244, 234, 206), Trim = Rgb(190, 172, 130), TrimDark = Rgb(94, 82, 54),
                 PlateTop = Rgb(26, 92, 60), PlateBottom = Rgb(6, 34, 22), Metal = Rgb(12, 32, 24), Button = Rgb(24, 60, 44),
@@ -84,7 +85,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Space Wolves", About = "Fenrisian ice, steel and fangs",
+                Name = "Space Wolves", About = "Fenrisian ice, steel and fangs", Motion = Motion.Snow,
                 Corner = Corner.Hewn, Emblem = Emblem.Wolf, Rim = Rim.Fangs, Finish = Finish.Knotwork, Token = Token.Fang,
                 TrimLight = Rgb(232, 240, 246), Trim = Rgb(148, 164, 178), TrimDark = Rgb(62, 74, 86),
                 PlateTop = Rgb(104, 128, 148), PlateBottom = Rgb(38, 52, 68), Metal = Rgb(30, 40, 51), Button = Rgb(54, 70, 86),
@@ -94,7 +95,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Adeptus Mechanicus", About = "Martian rust, copper and code",
+                Name = "Adeptus Mechanicus", About = "Martian rust, copper and code", Motion = Motion.Code,
                 Corner = Corner.Step, Emblem = Emblem.Machine, Rim = Rim.HeavyCog, Finish = Finish.Circuits, Token = Token.Cog,
                 TrimLight = Rgb(248, 178, 122), Trim = Rgb(180, 102, 58), TrimDark = Rgb(84, 40, 20),
                 PlateTop = Rgb(84, 34, 24), PlateBottom = Rgb(22, 13, 13), Metal = Rgb(28, 19, 18), Button = Rgb(58, 34, 28),
@@ -104,7 +105,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Adepta Sororitas", About = "Black lacquer, ivory and roses",
+                Name = "Adepta Sororitas", About = "Black lacquer, ivory and roses", Motion = Motion.Petals,
                 Corner = Corner.Ogee, Emblem = Emblem.Lily, Rim = Rim.Halo, Finish = Finish.Lattice, Token = Token.Wax,
                 TrimLight = Rgb(255, 250, 240), Trim = Rgb(206, 192, 176), TrimDark = Rgb(108, 94, 88),
                 PlateTop = Rgb(52, 44, 54), PlateBottom = Rgb(12, 8, 14), Metal = Rgb(24, 19, 26), Button = Rgb(52, 40, 50),
@@ -114,7 +115,7 @@ namespace ClaudeMeter
             },
             new Theme
             {
-                Name = "Astra Militarum", About = "Olive drab, steel and lasguns",
+                Name = "Astra Militarum", About = "Olive drab, steel and lasguns", Motion = Motion.Tracers,
                 Corner = Corner.Armour, Emblem = Emblem.GasMask, Rim = Rim.Bolts, Finish = Finish.Camouflage, Token = Token.DogTags,
                 TrimLight = Rgb(230, 226, 192), Trim = Rgb(134, 130, 96), TrimDark = Rgb(58, 57, 38),
                 PlateTop = Rgb(98, 106, 66), PlateBottom = Rgb(46, 52, 30), Metal = Rgb(35, 39, 26), Button = Rgb(62, 68, 44),

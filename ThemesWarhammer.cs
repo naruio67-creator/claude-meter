@@ -13,7 +13,7 @@ namespace ClaudeMeter
             const string set = "More 40K";
             yield return new Theme
             {
-                Name = "Imperial Fists", About = "Yellow plate and siege walls", Set = set,
+                Name = "Imperial Fists", About = "Yellow plate and siege walls", Motion = Motion.Forge, Set = set,
                 Corner = Corner.Armour, Emblem = Emblem.Fist, Rim = Rim.Bastion, Finish = Finish.Hazard, Token = Token.Wax,
                 TrimLight = Rgb(236, 236, 228), Trim = Rgb(150, 150, 146), TrimDark = Rgb(58, 58, 60),
                 PlateTop = Rgb(228, 166, 20), PlateBottom = Rgb(140, 84, 4), Metal = Rgb(40, 32, 16), Button = Rgb(82, 62, 20),
@@ -23,7 +23,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Black Templars", About = "Black plate, white crosses, chains", Set = set,
+                Name = "Black Templars", About = "Black plate, white crosses, chains", Motion = Motion.Parchment, Set = set,
                 Corner = Corner.Cut, Emblem = Emblem.Cross, Rim = Rim.Chain, Finish = Finish.Crosses, Token = Token.Wax,
                 TrimLight = Rgb(246, 244, 238), Trim = Rgb(168, 166, 162), TrimDark = Rgb(66, 66, 70),
                 PlateTop = Rgb(48, 49, 54), PlateBottom = Rgb(10, 10, 13), Metal = Rgb(22, 22, 26), Button = Rgb(48, 48, 54),
@@ -33,7 +33,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Salamanders", About = "Drake scales and forge fire", Set = set,
+                Name = "Salamanders", About = "Drake scales and forge fire", Motion = Motion.Embers, Set = set,
                 Corner = Corner.Hewn, Emblem = Emblem.Drake, Rim = Rim.Flames, Finish = Finish.Embers, Token = Token.Hammer,
                 TrimLight = Rgb(255, 214, 120), Trim = Rgb(206, 128, 44), TrimDark = Rgb(92, 44, 14),
                 PlateTop = Rgb(22, 112, 58), PlateBottom = Rgb(6, 36, 20), Metal = Rgb(14, 32, 20), Button = Rgb(26, 66, 40),
@@ -43,7 +43,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Adeptus Custodes", About = "Auramite gold and crimson plumes", Set = set,
+                Name = "Adeptus Custodes", About = "Auramite gold and crimson plumes", Motion = Motion.GoldDust, Set = set,
                 Corner = Corner.Ogee, Emblem = Emblem.Eagle, Rim = Rim.Sunburst, Finish = Finish.Filigree, Token = Token.Plume,
                 TrimLight = Rgb(255, 244, 186), Trim = Rgb(232, 182, 72), TrimDark = Rgb(126, 78, 16),
                 PlateTop = Rgb(196, 138, 36), PlateBottom = Rgb(88, 48, 8), Metal = Rgb(44, 26, 14), Button = Rgb(92, 56, 22),
@@ -53,7 +53,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Necrons", About = "Living metal and gauss light", Set = set,
+                Name = "Necrons", About = "Living metal and gauss light", Motion = Motion.Gauss, Set = set,
                 Corner = Corner.Step, Emblem = Emblem.Ankh, Rim = Rim.Glyphs, Finish = Finish.Runes, Token = Token.Scarab,
                 TrimLight = Rgb(198, 212, 206), Trim = Rgb(108, 124, 120), TrimDark = Rgb(38, 48, 46),
                 PlateTop = Rgb(48, 58, 58), PlateBottom = Rgb(10, 15, 15), Metal = Rgb(18, 24, 24), Button = Rgb(38, 50, 48),
@@ -63,7 +63,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Orks", About = "Scrap, dags and red paint", Set = set,
+                Name = "Orks", About = "Scrap, dags and red paint", Motion = Motion.Scrap, Set = set,
                 Corner = Corner.Hewn, Emblem = Emblem.Ork, Rim = Rim.Scrap, Finish = Finish.Dags, Token = Token.Tusks,
                 TrimLight = Rgb(240, 214, 160), Trim = Rgb(158, 112, 66), TrimDark = Rgb(66, 38, 20),
                 PlateTop = Rgb(168, 44, 22), PlateBottom = Rgb(72, 16, 10), Metal = Rgb(38, 24, 17), Button = Rgb(76, 42, 26),
@@ -73,7 +73,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Chaos", About = "Black iron cracked by the warp", Set = set,
+                Name = "Chaos", About = "Black iron cracked by the warp", Motion = Motion.Warp, Set = set,
                 Corner = Corner.Scoop, Emblem = Emblem.EightPoints, Rim = Rim.Arrows, Finish = Finish.Cracks, Token = Token.Pendant,
                 TrimLight = Rgb(250, 196, 120), Trim = Rgb(170, 104, 44), TrimDark = Rgb(70, 32, 14),
                 PlateTop = Rgb(50, 32, 36), PlateBottom = Rgb(14, 6, 9), Metal = Rgb(26, 14, 17), Button = Rgb(58, 28, 32),
