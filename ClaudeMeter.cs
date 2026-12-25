@@ -282,7 +282,6 @@ namespace ClaudeMeter
         public List<string> HiddenProjects = new List<string>();
         public int RotateSeconds = 8;
         public bool TrackChats = true;
-        public bool ProjectsMoved; // out of the folder that 0.0.5 used
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -1944,14 +1943,13 @@ namespace ClaudeMeter
         {
             if (readingProjects) return;
             readingProjects = true;
-            bool moved = settings.ProjectsMoved, track = settings.TrackChats;
-            settings.ProjectsMoved = true;
+            bool track = settings.TrackChats;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Project> all = null;
                 try
                 {
-                    if (!moved) Project.Collect(Project.OldDir, Project.Dir, true);
+                    Project.Collect(Project.OldDir, Project.Dir, true);
                     Project.Collect(Project.Inbox, Project.Dir, false);
                     Project.ClearFinished(Project.Dir, DateTime.UtcNow);
                     all = Project.Load(Project.Dir);

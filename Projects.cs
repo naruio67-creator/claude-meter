@@ -23,7 +23,7 @@ namespace ClaudeMeter
         public static readonly string Dir = System.IO.Path.Combine(Settings.Dir, "Projects");
         static readonly string Documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         public static readonly string Inbox = System.IO.Path.Combine(Documents, "Claude Meter", "Projects");
-        public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5
+        public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5, and a list may still be saved there
 
         // What to tell a chat, so that it keeps its progress on the meter.
         public static string Message
@@ -49,7 +49,7 @@ namespace ClaudeMeter
             }
         }
 
-        static readonly Regex Step = new Regex(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+\S", RegexOptions.Multiline);
+        static readonly Regex Step = new Regex(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ \t]*([xX\u2713\u2714\u2705]?)\uFE0F?[ \t]*\][ \t]+\S", RegexOptions.Multiline);
         static readonly Regex Line = new Regex(@"^([ \t#>*_-]*progress[ \t*_]*:[ \t*_]*)(\d{1,3})([ \t]*%)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
         // Null when the text says nothing about progress.
@@ -59,7 +59,7 @@ namespace ClaudeMeter
             foreach (Match m in Step.Matches(text))
             {
                 p.Total++;
-                if (m.Groups[1].Value != " ") p.Done++;
+                if (m.Groups[1].Length > 0) p.Done++;
             }
             if (p.Total > 0) { p.Percent = p.Done * 100 / p.Total; return p; } // rounded down: 100 means finished
             Match line = Line.Match(text);
@@ -137,6 +137,13 @@ namespace ClaudeMeter
             }
             catch (IOException) { return "There is already a project with that name, or its file can't be made."; }
             catch (Exception e) { return e.Message; }
+        }
+
+        // Ticks off every step that is left.
+        public void Finish()
+        {
+            string text = File.ReadAllText(Path);
+            File.WriteAllText(Path, Step.Replace(text, m => m.Groups[1].Length > 0 ? m.Value : new Regex(@"\[[ \t]*\]").Replace(m.Value, "[x]", 1)));
         }
 
         // Changes only the number, and leaves the rest of the file as it is.
@@ -252,10 +259,22 @@ namespace ClaudeMeter
             {
                 Project p = projects[i];
                 bool shown = !settings.HiddenProjects.Contains(p.Name);
-                var tick = Put(new IronCheck(Painter.Short(p.Name, 26), shown), 34, 134 + i * 38, 290, 32);
+                var tick = Put(new IronCheck(Painter.Short(p.Name, p.Total > 0 ? 18 : 26), shown), 34, 134 + i * 38, p.Total > 0 ? 206 : 290, 32);
                 IronNumber number = null;
                 if (p.Total == 0) number = Put(new IronNumber(p.Percent) { Max = 100 }, 340, 134 + i * 38, 146, 32);
-                else Put(new IronLabel { Text = p.Done + " of " + p.Total + " steps, " + p.Percent + "%", Ink = Painter.Good }, 340, 141 + i * 38, 146, 24);
+                else
+                {
+                    Put(new IronLabel { Text = p.Done + " of " + p.Total + ", " + p.Percent + "%", Ink = Painter.Good }, 250, 141 + i * 38, 126, 24);
+                    if (p.Done < p.Total)
+                        Put(new IronButton("Finish"), 382, 134 + i * 38, 104, 32).Click += delegate
+                        {
+                            note = "";
+                            Apply();
+                            try { p.Finish(); }
+                            catch (Exception e) { note = e.Message; }
+                            BeginInvoke((Action)Build);
+                        };
+                }
                 if (number != null) number.Value = p.Percent;
                 apply.Add(delegate
                 {

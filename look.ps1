@@ -26,6 +26,7 @@ New-Item -ItemType Directory -Force "$docs\Claude Projects", "$docs\Claude Meter
 [IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n")
 '[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"busy"}]' | Set-Content "$bin\chats.json"
 $p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 13
+$c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms.SendKeys]; $size = New-Object System.Drawing.Size 745, 520
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2); $script:n = 0
 To $cx $cy; Click; Start-Sleep 1; $r = Win; $y = [int](($r.T + $r.B) / 2) - 4; $x = $r.Ri - 300
 To $x $y; [U]::mouse_event(2, 0, 0, 0, 0); To ($x - 20) ($y - 150); To ($x - 40) ($y - 200); [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; $r = Win; Shot moved
@@ -33,7 +34,14 @@ $y = $y - 200; $x = $x - 40
 To $x $y; [U]::mouse_event(2, 0, 0, 0, 0); foreach ($d in 50, 100, 150, 200) { To $x ($y + $d) }; To ($x + 10) ($b.Bottom - 20); Start-Sleep -Milliseconds 600; Shot over
 [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; To 300 200; Start-Sleep 1; Win | Out-Null; Shot dropped
 $r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; To 300 200; Win | Out-Null; Shot again
+Write-Host "ok: first list $(Get-Content "$cfg\Projects\Claude Meter.md")"
+New-Item -ItemType Directory -Force "$docs\Claude Projects" | Out-Null
+[IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [x] c`n- [ ] d`n"); Start-Sleep 24
+Write-Host "ok: second list $(Get-Content "$cfg\Projects\Claude Meter.md")"
 $r = Win; To ($r.Ri - 300) ([int](($r.T + $r.B) / 2) - 4); Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 0, 1050, $size)
+$f = [U]::FindWindow([NullString]::Value, "Projects and chats"); $q = New-Object U+R; [U]::GetWindowRect($f, [ref]$q) | Out-Null; Write-Host "window form $($q.L),$($q.T) $($q.Ri),$($q.B)"
+To ($q.L + 434) ($q.T + 150); Click; Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 750, 1050, $size)
+Write-Host "ok: finished $(Get-Content "$cfg\Projects\Claude Meter.md")"
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
