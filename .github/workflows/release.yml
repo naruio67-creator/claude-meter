@@ -3,7 +3,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [windows-check]
     tags: ["v*.*.*"]
   pull_request:
 permissions:
@@ -27,21 +27,7 @@ jobs:
       - name: Check installing and running
         shell: pwsh
         run: ./check-install.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ClaudeMeter
-          path: |
-            out/*.exe
-            !out/tests.exe
-            out/pictures
-      - name: Publish
-        if: github.ref_type == 'tag'
+      - name: Look
+        if: always()
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The release may already exist, when the tag was made on GitHub's "new release" page.
-          gh release view $env:GITHUB_REF_NAME *> $null
-          if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME --title "Claude Meter $env:GITHUB_REF_NAME" --generate-notes }
-          gh release upload $env:GITHUB_REF_NAME out/ClaudeMeterSetup.exe out/ClaudeMeter.exe --clobber
-          exit $LASTEXITCODE
+        run: ./look.ps1
