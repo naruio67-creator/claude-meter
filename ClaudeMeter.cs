@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.6.0")]
+[assembly: AssemblyVersion("0.0.7.0")]
 
 namespace ClaudeMeter
 {
@@ -289,6 +289,10 @@ namespace ClaudeMeter
         public int RefreshMinutes = 2;
         public string Theme = "Imperium";
         public int ClearBar, ClearSmall, ClearStrip; // how see-through each size is, in percent
+        public bool Animate = true;                  // the shapes that move behind the numbers
+        public bool SwitchThemes;                    // to the next one every so many hours
+        public int SwitchHours = 6;
+        public long ThemeSince;                      // when the theme was last changed, in ticks
         public bool SolidText = true;                // only the plate behind the numbers fades
         public List<string> HiddenProjects = new List<string>();
         public int RotateSeconds = 8;
@@ -306,6 +310,7 @@ namespace ClaudeMeter
             catch (Exception) { }
             s = s ?? new Settings();
             s.HiddenProjects = s.HiddenProjects ?? new List<string>();
+            s.SwitchHours = Math.Max(1, Math.Min(48, s.SwitchHours));
             s.ClearBar = Math.Max(0, Math.Min(100, s.ClearBar));
             s.ClearSmall = Math.Max(0, Math.Min(100, s.ClearSmall));
             s.ClearStrip = Math.Max(0, Math.Min(100, s.ClearStrip));
@@ -582,6 +587,12 @@ namespace ClaudeMeter
         // Draws the bar and reports where its two buttons are. s is the display scale.
         public static Bitmap Draw(View v, float s, out Rectangle seal, out Rectangle close)
         {
+            using (Scene scene = Build(v, s, out seal, out close)) return scene.Render(-1);
+        }
+
+        // The same in layers, for when the theme moves.
+        public static Scene Build(View v, float s, out Rectangle seal, out Rectangle close)
+        {
             const float Height = 62, Top = 10, Plate = 40, Start = 66;
             var fmt = StringFormat.GenericTypographic;
             var pieces = Pieces(v);
@@ -614,8 +625,8 @@ namespace ClaudeMeter
                 double left = WeekLeft(v);
                 var key = new StringBuilder(left + "|");
                 foreach (Piece p in pieces) if (p.Look == Look.Screen || p.Look == Look.Rivet) key.Append(p.X + "," + p.W + "," + p.Color.ToArgb() + ";");
-                Bitmap bmp = Backdrop(key.ToString(), (int)Math.Ceiling(width * s), (int)Math.Ceiling(Height * s), s, v.Clear,
-                    g => IronPlate(g, new RectangleF(Snap(26), Snap(Top), Snap(width - 28), Snap(Plate))),
+                var plate = new RectangleF(Snap(26), Snap(Top), Snap(width - 28), Snap(Plate));
+                Scene scene = Backdrop(key.ToString(), (int)Math.Ceiling(width * s), (int)Math.Ceiling(Height * s), s, v.Clear, plate,
                     g =>
                     {
                         foreach (Piece p in pieces) if (p.Look == Look.Screen) Screen(g, new RectangleF(p.X, Snap(mid - 13), p.W, Snap(26)), p.Color);
@@ -633,7 +644,7 @@ namespace ClaudeMeter
                                 g.DrawLine(pen, cx - r, mid + r, cx + r, mid - r);
                             }
                     });
-                using (var g = Graphics.FromImage(bmp))
+                using (var g = Graphics.FromImage(scene.Front))
                 {
                     Lettering(g, s);
                     foreach (Piece p in pieces)
@@ -650,8 +661,9 @@ namespace ClaudeMeter
                         Write(g, p.Text, fontOf(p), c, p.X + p.Shift, mid, false);
                     }
                 }
+                foreach (Piece p in pieces) if (p.Look == Look.Screen) scene.Glass.Add(new RectangleF(p.X, Snap(mid - 13), p.W, Snap(26)));
                 grid = 0;
-                return bmp;
+                return scene;
             }
         }
 
@@ -669,27 +681,31 @@ namespace ClaudeMeter
         }
 
         static string backdropKey;
-        static Bitmap backdrop;
+        static Bitmap below, metalwork;
 
         // Everything behind the letters. It is kept, because it changes far less often than they do.
-        static Bitmap Backdrop(string key, int w, int h, float scale, float clear, Action<Graphics> plate, Action<Graphics> screens, Action<Graphics> metal)
+        static Scene Backdrop(string key, int w, int h, float scale, float clear, RectangleF plate, Action<Graphics> screens, Action<Graphics> metal)
         {
             key = Theme.Now.Name + "|" + w + "|" + h + "|" + scale + "|" + clear + "|" + key;
             if (key != backdropKey)
             {
-                var all = new Bitmap(w, h, PixelFormat.Format32bppArgb);
-                using (var g = Graphics.FromImage(all))
+                if (below != null) { below.Dispose(); metalwork.Dispose(); }
+                below = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(below))
                 {
                     var whole = new Rectangle(0, 0, w, h);
-                    using (var b = Layer(w, h, scale, 1 - clear, 0, plate)) g.DrawImage(b, whole);
+                    using (var b = Layer(w, h, scale, 1 - clear, 0, q => IronPlate(q, plate))) g.DrawImage(b, whole);
                     using (var b = Layer(w, h, scale, 1 - 0.45f * clear, 0, screens)) g.DrawImage(b, whole);
-                    using (var b = Layer(w, h, scale, 1, scale < 1.6f ? 0.45f : 0.2f, metal)) g.DrawImage(b, whole);
                 }
-                if (backdrop != null) backdrop.Dispose();
-                backdrop = all;
+                metalwork = Layer(w, h, scale, 1, scale < 1.6f ? 0.45f : 0.2f, metal);
                 backdropKey = key;
             }
-            return backdrop.Clone(new Rectangle(0, 0, w, h), PixelFormat.Format32bppArgb);
+            var all = new Rectangle(0, 0, w, h);
+            return new Scene
+            {
+                Below = below.Clone(all, PixelFormat.Format32bppArgb), Front = metalwork.Clone(all, PixelFormat.Format32bppArgb),
+                Scale = scale, Clear = clear, Plate = plate, Theme = Theme.Now
+            };
         }
 
         // Draws several times larger and shrinks the result, so that small shapes keep their detail.
@@ -753,6 +769,11 @@ namespace ClaudeMeter
         // The tray version: a small plate that sits on the taskbar. h is the height to fill, in real pixels.
         public static Bitmap DrawStrip(View v, float s, int h)
         {
+            using (Scene scene = BuildStrip(v, h)) return scene.Render(-1);
+        }
+
+        public static Scene BuildStrip(View v, int h)
+        {
             float u = h / 40f; // drawn on a 40-high canvas
             var shown = new List<Limit>();
             if (v.Report != null)
@@ -784,8 +805,7 @@ namespace ClaudeMeter
             double left = WeekLeft(v);
             var key = new StringBuilder(left + "|" + v.ProjectAt + "|" + v.Projects.Count + "|");
             for (int i = 0; i < glass.Count; i++) key.Append(colors[i].ToArgb() + "," + shares[i] + ";");
-            Bitmap bmp = Backdrop(key.ToString(), (int)Math.Ceiling(width * u), h, u, v.Clear,
-                g => IronPlate(g, new RectangleF(Snap(16), Snap(1), Snap(width - 17), Snap(38))),
+            Scene scene = Backdrop(key.ToString(), (int)Math.Ceiling(width * u), h, u, v.Clear, new RectangleF(Snap(16), Snap(1), Snap(width - 17), Snap(38)),
                 g => { for (int i = 0; i < glass.Count; i++) Screen(g, glass[i], colors[i]); },
                 g =>
                 {
@@ -805,7 +825,7 @@ namespace ClaudeMeter
                                 g.FillEllipse(dot, glass[glass.Count - 1].Right - 8, 22.5f - (n - 1) * 1.8f + i * 3.6f - 1.2f, 2.4f, 2.4f);
                     Dial(g, 20, 20, 19.6f, left);
                 });
-            using (var g = Graphics.FromImage(bmp))
+            using (var g = Graphics.FromImage(scene.Front))
             using (var tiny = Fonts.Make(Fonts.Gothic, Snap(10.4f)))
             using (var big = Fonts.Make(Fonts.Machine, Snap(18.6f)))
             using (var label = Fonts.Make(Fonts.Gothic, Snap(13)))
@@ -829,8 +849,9 @@ namespace ClaudeMeter
                     cell(name, project.Reading, colors[shown.Count], glass[shown.Count].X + Wide / 2, v.Fade);
                 }
             }
+            scene.Glass = glass;
             grid = 0;
-            return bmp;
+            return scene;
         }
 
         // A theme's own plate in the theme window.
@@ -1578,7 +1599,7 @@ namespace ClaudeMeter
         readonly List<ThemeCard> cards = new List<ThemeCard>();
         readonly List<string> sets = new List<string>();
 
-        public ThemeForm(Action<Theme> pick) : base("Themes", 722, 526)
+        public ThemeForm(Settings settings, Action<Theme> pick) : base("Themes", 722, 526)
         {
             this.pick = pick;
             foreach (Theme t in Theme.All) if (!sets.Contains(t.Set)) sets.Add(t.Set);
@@ -1590,6 +1611,13 @@ namespace ClaudeMeter
                 tabs.Add(tab);
             }
             CancelButton = AcceptButton = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 582, 470, 110, 36);
+            var turn = Put(new IronCheck("Next theme every", settings.SwitchThemes), 34, 472, 186, 32);
+            var hours = Put(new IronNumber(settings.SwitchHours) { Min = 1, Max = 48, Unit = "h" }, 224, 472, 146, 32);
+            var move = Put(new IronCheck("Animate", settings.Animate), 398, 472, 150, 32);
+            // Counts from now, so that the theme does not change the moment this is ticked.
+            turn.CheckedChanged += delegate { settings.SwitchThemes = turn.Checked; settings.ThemeSince = DateTime.UtcNow.Ticks; };
+            FormClosed += delegate { settings.SwitchHours = hours.Value; };
+            move.CheckedChanged += delegate { settings.Animate = move.Checked; pick(Theme.Now); };
             Open(Theme.Now.Set);
         }
 
@@ -1791,6 +1819,11 @@ namespace ClaudeMeter
         int projectAt;
         float fade = 1;
         bool readingProjects;
+        Scene scene; // what is on the screen now
+        readonly System.Windows.Forms.Timer moving = new System.Windows.Forms.Timer { Interval = 40 };
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        int frames;
+        bool covered, locked;
         readonly ChatWatch chats = new ChatWatch(); // used only while reading projects
 
         public MeterForm()
@@ -1825,6 +1858,8 @@ namespace ClaudeMeter
                 if (fade >= 1) fadeIn.Stop();
                 DrawMeter();
             };
+            moving.Tick += delegate { NextFrame(); };
+            SystemEvents.SessionSwitch += Locked;
             SystemEvents.PowerModeChanged += Woke;
         }
 
@@ -1892,17 +1927,15 @@ namespace ClaudeMeter
         {
             Rectangle area = StripArea();
             if (area.IsEmpty) { details.Hide(); if (Visible) Hide(); return; }
-            using (var bmp = Painter.DrawStrip(CurrentView(), scale, area.Height))
+            Show(Painter.BuildStrip(CurrentView(), area.Height));
+            seal = close = Rectangle.Empty;
+            if (!down)
             {
-                seal = close = Rectangle.Empty;
-                if (!down)
-                {
-                    int x = area.Right - bmp.Width - Math.Max(0, settings.StripFromRight);
-                    Location = new Point(Math.Max(area.Left, x), area.Top);
-                }
-                if (!Visible) Show();
-                Native.Paint(Handle, bmp, Location, Alpha());
+                int x = area.Right - scene.Size.Width - Math.Max(0, settings.StripFromRight);
+                Location = new Point(Math.Max(area.Left, x), area.Top);
             }
+            if (!Visible) Show();
+            PaintScene();
             if (!menu.Visible) Native.ToTop(Handle);
         }
 
@@ -1932,6 +1965,12 @@ namespace ClaudeMeter
             if (IsOld(1)) BeginRead();
         }
 
+        void Locked(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionLock) locked = true;
+            if (e.Reason == SessionSwitchReason.SessionUnlock) locked = false;
+        }
+
         void Woke(object sender, PowerModeChangedEventArgs e)
         {
             // Give the network a moment to come back.
@@ -1952,6 +1991,7 @@ namespace ClaudeMeter
             if (due) BeginRead();
             if (settings.CheckUpdates && now - updateCheckedAt > TimeSpan.FromHours(12)) CheckForUpdate(false);
             ReadProjects();
+            SwitchTheme();
             Redraw();
         }
 
@@ -2108,11 +2148,43 @@ namespace ClaudeMeter
         void DrawMeter()
         {
             if (settings.InTray) { DrawStrip(); return; }
-            using (var bmp = Painter.Draw(CurrentView(), scale, out seal, out close))
-            {
-                if (!down) Location = Place(bmp.Size);
-                Native.Paint(Handle, bmp, Location, Alpha());
-            }
+            Show(Painter.Build(CurrentView(), scale, out seal, out close));
+            if (!down) Location = Place(scene.Size);
+            PaintScene();
+        }
+
+        void Show(Scene next)
+        {
+            if (scene != null) scene.Dispose();
+            scene = next;
+            if (moving.Enabled != settings.Animate) moving.Enabled = settings.Animate;
+        }
+
+        void PaintScene()
+        {
+            using (var bmp = scene.Render(settings.Animate ? clock.Elapsed.TotalSeconds : -1)) Native.Paint(Handle, bmp, Location, Alpha());
+        }
+
+        // The next picture of the animation. It rests while nobody can see it, and while the meter is dragged.
+        void NextFrame()
+        {
+            if (++frames % 25 == 0) covered = Native.FullScreenApp(Screen.FromControl(this).Bounds);
+            if (scene != null && Visible && !down && !covered && !locked) PaintScene();
+        }
+
+        // Moves on to the next theme when it is time, but not while a window is open.
+        void SwitchTheme()
+        {
+            if (!settings.SwitchThemes || menu.Visible) return;
+            foreach (Form f in Application.OpenForms) if (f is IronForm) return;
+            if (!ThemeIsDue(settings, DateTime.UtcNow)) return;
+            PickTheme(Theme.All[(Theme.All.IndexOf(Theme.Now) + 1) % Theme.All.Count]);
+        }
+
+        public static bool ThemeIsDue(Settings settings, DateTime now)
+        {
+            long age = now.Ticks - settings.ThemeSince;
+            return age < 0 || age >= TimeSpan.FromHours(settings.SwitchHours).Ticks; // below 0: the clock was set back
         }
 
         int ClearNow { get { return settings.InTray ? settings.ClearStrip : settings.Compact ? settings.ClearSmall : settings.ClearBar; } }
@@ -2214,7 +2286,8 @@ namespace ClaudeMeter
             menu.Items.Add(every);
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
-            Add("Themes...", false, delegate { using (var f = new ThemeForm(PickTheme)) f.ShowDialog(); });
+            Add("Themes...", false, delegate { using (var f = new ThemeForm(settings, PickTheme)) f.ShowDialog(); });
+            Add("Animate the theme", settings.Animate, delegate { settings.Animate = !settings.Animate; });
             Add("Transparency...", false, delegate { using (var f = new TransparencyForm(settings, CurrentView(), DrawMeter)) f.ShowDialog(); });
             Add("Show percent used instead of left", settings.ShowUsed, delegate { settings.ShowUsed = !settings.ShowUsed; });
             Add("Small size", settings.Compact, delegate { settings.Compact = !settings.Compact; });
@@ -2255,6 +2328,7 @@ namespace ClaudeMeter
         {
             Theme.Now = t;
             settings.Theme = t.Name;
+            settings.ThemeSince = DateTime.UtcNow.Ticks;
             settings.Save();
             notice.Hide();
             Redraw();
@@ -2369,6 +2443,9 @@ namespace ClaudeMeter
             if (disposing)
             {
                 SystemEvents.PowerModeChanged -= Woke;
+                SystemEvents.SessionSwitch -= Locked;
+                moving.Dispose();
+                if (scene != null) scene.Dispose();
                 tray.Dispose(); timer.Dispose(); stripTimer.Dispose(); turn.Dispose(); fadeIn.Dispose(); menu.Dispose(); notice.Dispose(); details.Dispose(); warning.Dispose();
             }
             base.Dispose(disposing);

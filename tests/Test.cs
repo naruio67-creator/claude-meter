@@ -68,5 +68,13 @@ class T{
   foreach(bool sm in new[]{false,true})foreach(float cl in new[]{0f,0.5f,1f}){var cv=new View{State=State.Ready,Report=r,Now=now,Compact=sm,Clear=cl};var cb=Painter.Draw(cv,1,out x,out y);
    int pa=cb.GetPixel(cb.Width-32-34,16).A;Eq(cl==0?pa==255:cl==1?pa>=3&&pa<=6:pa>120&&pa<136,true,"plate alpha "+pa+" at "+cl);Eq((int)cb.GetPixel(31,31).A,255,"dial stays");k("clear"+(sm?"s":"f")+(int)(cl*100),cb);
    k("cleart"+(int)(cl*100),Painter.DrawStrip(cv,1,44));}
+  Func<Bitmap,Bitmap,int> differ=(m,n)=>{int c=0;for(int i=0;i<m.Width;i++)for(int j=0;j<m.Height;j++)if(m.GetPixel(i,j)!=n.GetPixel(i,j))c++;m.Dispose();n.Dispose();return c;};
+  var kinds=new System.Collections.Generic.HashSet<Motion>();
+  foreach(Theme th in Theme.All){Theme.Now=th;Eq(kinds.Add(th.Motion),true,"motion twice "+th.Name);string n=th.Name.Replace(" ","").ToLower();
+   using(var sc=Painter.Build(new View{State=State.Ready,Report=r,Now=now},1.5f,out x,out y)){Eq(differ(sc.Render(-1),sc.Render(-1)),0,"still "+th.Name);Eq(differ(sc.Render(7),sc.Render(7)),0,"steady "+th.Name);Eq(differ(sc.Render(7),sc.Render(7.4))>60,true,"moves "+th.Name);
+    foreach(double q in new[]{0,1e4,3e7})sc.Render(q).Dispose();k("move_"+n+"_bar",sc.Render(8.3));}
+   using(var sc=Painter.BuildStrip(new View{State=State.Ready,Report=r,Now=now},44))k("move_"+n+"_strip",sc.Render(8.3));}
+  Theme.Now=Theme.All[0];var ts=new Settings{SwitchHours=5,ThemeSince=now.Ticks};
+  Eq(MeterForm.ThemeIsDue(ts,now.AddHours(4.9)),false,"theme stays");Eq(MeterForm.ThemeIsDue(ts,now.AddHours(5)),true,"theme changes");Eq(MeterForm.ThemeIsDue(ts,now.AddHours(-1)),true,"clock set back");
   Eq(TransparencyForm.Whole(0),(byte)255,"solid");Eq(TransparencyForm.Whole(50),(byte)128,"half");Eq(TransparencyForm.Whole(100),(byte)26,"never gone");
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}

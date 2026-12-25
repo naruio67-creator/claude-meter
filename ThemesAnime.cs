@@ -13,7 +13,7 @@ namespace ClaudeMeter
             const string set = "Anime";
             yield return new Theme
             {
-                Name = "Hidden Leaf", About = "Naruto: orange, steel and wind", Set = set, Modern = true,
+                Name = "Hidden Leaf", About = "Naruto: orange, steel and wind", Motion = Motion.Leaves, Set = set, Modern = true,
                 Corner = Corner.Cut, Emblem = Emblem.Leaf, Rim = Rim.Blades, Finish = Finish.Swirls, Token = Token.Kunai,
                 TrimLight = Rgb(232, 238, 244), Trim = Rgb(140, 154, 170), TrimDark = Rgb(50, 60, 78),
                 PlateTop = Rgb(242, 122, 26), PlateBottom = Rgb(158, 58, 6), Metal = Rgb(20, 27, 44), Button = Rgb(40, 52, 80),
@@ -23,7 +23,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Super Saiyan", About = "Dragon Ball: golden aura, star orb", Set = set, Modern = true,
+                Name = "Super Saiyan", About = "Dragon Ball: golden aura, star orb", Motion = Motion.Lightning, Set = set, Modern = true,
                 Corner = Corner.Round, Emblem = Emblem.StarOrb, Rim = Rim.Aura, Finish = Finish.Lightning, Token = Token.Orb,
                 TrimLight = Rgb(255, 246, 170), Trim = Rgb(250, 196, 46), TrimDark = Rgb(158, 92, 8),
                 PlateTop = Rgb(38, 78, 176), PlateBottom = Rgb(12, 24, 78), Metal = Rgb(14, 22, 54), Button = Rgb(30, 48, 104),
@@ -33,7 +33,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Straw Hat", About = "One Piece: open sea and a grin", Set = set, Modern = true,
+                Name = "Straw Hat", About = "One Piece: open sea and a grin", Motion = Motion.Sea, Set = set, Modern = true,
                 Corner = Corner.Scoop, Emblem = Emblem.StrawHat, Rim = Rim.ShipWheel, Finish = Finish.Waves, Token = Token.Anchor,
                 TrimLight = Rgb(255, 224, 150), Trim = Rgb(200, 138, 64), TrimDark = Rgb(98, 54, 20),
                 PlateTop = Rgb(204, 38, 34), PlateBottom = Rgb(106, 12, 18), Metal = Rgb(14, 34, 54), Button = Rgb(28, 64, 94),
@@ -43,7 +43,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Survey Corps", About = "Attack on Titan: walls and wings", Set = set, Modern = true,
+                Name = "Survey Corps", About = "Attack on Titan: walls and wings", Motion = Motion.Birds, Set = set, Modern = true,
                 Corner = Corner.Armour, Emblem = Emblem.CrossedWings, Rim = Rim.Bricks, Finish = Finish.Wall, Token = Token.Key,
                 TrimLight = Rgb(234, 220, 188), Trim = Rgb(164, 140, 100), TrimDark = Rgb(74, 58, 36),
                 PlateTop = Rgb(74, 88, 66), PlateBottom = Rgb(28, 36, 28), Metal = Rgb(27, 30, 25), Button = Rgb(54, 62, 48),
@@ -53,7 +53,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Demon Slayer", About = "Checked haori and a fox mask", Set = set, Modern = true,
+                Name = "Demon Slayer", About = "Checked haori and a fox mask", Motion = Motion.Wisteria, Set = set, Modern = true,
                 Corner = Corner.Ogee, Emblem = Emblem.FoxMask, Rim = Rim.SwordGuard, Finish = Finish.Checks, Token = Token.Earring,
                 TrimLight = Rgb(240, 236, 226), Trim = Rgb(150, 148, 144), TrimDark = Rgb(46, 46, 50),
                 PlateTop = Rgb(20, 128, 100), PlateBottom = Rgb(8, 66, 52), Metal = Rgb(17, 25, 24), Button = Rgb(30, 60, 52),
@@ -63,7 +63,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Cursed Energy", About = "Jujutsu Kaisen: ink and a blue eye", Set = set, Modern = true,
+                Name = "Cursed Energy", About = "Jujutsu Kaisen: ink and a blue eye", Motion = Motion.Wisps, Set = set, Modern = true,
                 Corner = Corner.Hewn, Emblem = Emblem.Eye, Rim = Rim.Beads, Finish = Finish.Smoke, Token = Token.Talisman,
                 TrimLight = Rgb(208, 198, 250), Trim = Rgb(116, 98, 184), TrimDark = Rgb(44, 34, 86),
                 PlateTop = Rgb(44, 38, 82), PlateBottom = Rgb(13, 10, 30), Metal = Rgb(19, 16, 37), Button = Rgb(44, 38, 78),
@@ -73,7 +73,7 @@ namespace ClaudeMeter
             };
             yield return new Theme
             {
-                Name = "Unit-01", About = "Evangelion: violet armour, neon green", Set = set, Modern = true,
+                Name = "Unit-01", About = "Evangelion: violet armour, neon green", Motion = Motion.Hexes, Set = set, Modern = true,
                 Corner = Corner.Step, Emblem = Emblem.HornedHelm, Rim = Rim.Segments, Finish = Finish.Hexes, Token = Token.Plug,
                 TrimLight = Rgb(196, 255, 130), Trim = Rgb(116, 204, 54), TrimDark = Rgb(36, 82, 24),
                 PlateTop = Rgb(104, 62, 168), PlateBottom = Rgb(40, 18, 78), Metal = Rgb(24, 16, 40), Button = Rgb(56, 36, 92),
