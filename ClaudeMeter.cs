@@ -1230,12 +1230,12 @@ namespace ClaudeMeter
     {
         readonly IronLabel note = new IronLabel();
 
-        public SetupForm(State state) : base("Set up Claude Meter", 500, 360)
+        public SetupForm(State state) : base("Set up Claude Meter", 500, 396)
         {
             Put(new IronLabel { Text = "Claude Meter reads your usage through Claude Code, Anthropic's own program. " +
-                "You sign in with Anthropic in your browser. Claude Meter never sees your password." }, 34, 76, 432, 66);
+                "You sign in with Anthropic in your browser. Claude Meter never sees your password." }, 34, 76, 432, 88);
             bool missing = state == State.NotInstalled;
-            var install = Put(new IronButton(missing ? "1.  Install Claude Code" : "1.  Claude Code is installed"), 34, 148, 432, 42);
+            var install = Put(new IronButton(missing ? "1.  Install Claude Code" : "1.  Claude Code is installed"), 34, 170, 432, 42);
             install.Enabled = missing;
             install.Click += delegate
             {
@@ -1243,7 +1243,7 @@ namespace ClaudeMeter
                 Launch("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"irm https://claude.ai/install.ps1 | iex; Read-Host 'Finished. Press Enter to close this window'\"");
                 Say("When the black window says it has finished, close it and click step 2.");
             };
-            var signIn = Put(new IronButton("2.  Sign in to Claude"), 34, 198, 432, 42);
+            var signIn = Put(new IronButton("2.  Sign in to Claude"), 34, 220, 432, 42);
             signIn.Click += delegate
             {
                 string claude = UsageReader.FindClaude();
@@ -1252,8 +1252,8 @@ namespace ClaudeMeter
                 Say("Sign in in your browser with the account that has your Claude plan. Then click Done.");
             };
             note.Ink = Painter.Good;
-            Put(note, 34, 250, 432, 48);
-            var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 356, 300, 110, 36);
+            Put(note, 34, 272, 432, 62);
+            var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 356, 338, 110, 36);
             AcceptButton = done;
         }
 
