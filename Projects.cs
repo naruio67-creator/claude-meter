@@ -23,7 +23,20 @@ namespace ClaudeMeter
         public static readonly string Dir = System.IO.Path.Combine(Settings.Dir, "Projects");
         static readonly string Documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         public static readonly string Inbox = System.IO.Path.Combine(Documents, "Claude Meter", "Projects");
-        public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5
+        public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5, and a list may still be saved there
+
+        // What to tell a chat, so that it keeps its progress on the meter.
+        public static string Message
+        {
+            get
+            {
+                return "Please show your progress on my Claude Meter. Keep a checklist of every step of this work in a file on my PC, in this folder:\r\n" + Inbox
+                    + "\r\nName the file after this chat, for example \"Website.md\". Write one step per line, as \"- [ ] step\", or \"- [x] step\" once it is done. "
+                    + "Save the whole list there again each time a step is finished, including the last one. "
+                    + "The meter takes the file away as soon as it has read it, so a missing file is normal: just save it again. "
+                    + "If you can't save files on my PC, tell me what to connect.";
+            }
+        }
 
         // What the meter shows for it.
         public string Reading { get { return State ?? Percent + "%"; } }
@@ -36,7 +49,7 @@ namespace ClaudeMeter
             }
         }
 
-        static readonly Regex Step = new Regex(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+\S", RegexOptions.Multiline);
+        static readonly Regex Step = new Regex(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[ \t]*([xX\u2713\u2714\u2705]?)\uFE0F?[ \t]*\][ \t]+\S", RegexOptions.Multiline);
         static readonly Regex Line = new Regex(@"^([ \t#>*_-]*progress[ \t*_]*:[ \t*_]*)(\d{1,3})([ \t]*%)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
         // Null when the text says nothing about progress.
@@ -46,7 +59,7 @@ namespace ClaudeMeter
             foreach (Match m in Step.Matches(text))
             {
                 p.Total++;
-                if (m.Groups[1].Value != " ") p.Done++;
+                if (m.Groups[1].Length > 0) p.Done++;
             }
             if (p.Total > 0) { p.Percent = p.Done * 100 / p.Total; return p; } // rounded down: 100 means finished
             Match line = Line.Match(text);
@@ -124,6 +137,13 @@ namespace ClaudeMeter
             }
             catch (IOException) { return "There is already a project with that name, or its file can't be made."; }
             catch (Exception e) { return e.Message; }
+        }
+
+        // Ticks off every step that is left.
+        public void Finish()
+        {
+            string text = File.ReadAllText(Path);
+            File.WriteAllText(Path, Step.Replace(text, m => m.Groups[1].Length > 0 ? m.Value : new Regex(@"\[[ \t]*\]").Replace(m.Value, "[x]", 1)));
         }
 
         // Changes only the number, and leaves the rest of the file as it is.
@@ -204,13 +224,15 @@ namespace ClaudeMeter
         const int Rows = 8;
         readonly Settings settings;
         readonly string dir;
+        readonly int atWork;
         readonly List<Action> apply = new List<Action>();
         string note = "";
 
-        public ProjectForm(Settings settings, string dir) : base("Projects and chats", 520, 400)
+        public ProjectForm(Settings settings, string dir, int atWork) : base("Projects and chats", 520, 400)
         {
             this.settings = settings;
             this.dir = dir;
+            this.atWork = atWork;
             Build();
             FormClosing += delegate { Apply(); };
         }
@@ -237,10 +259,22 @@ namespace ClaudeMeter
             {
                 Project p = projects[i];
                 bool shown = !settings.HiddenProjects.Contains(p.Name);
-                var tick = Put(new IronCheck(Painter.Short(p.Name, 26), shown), 34, 134 + i * 38, 290, 32);
+                var tick = Put(new IronCheck(Painter.Short(p.Name, p.Total > 0 ? 18 : 26), shown), 34, 134 + i * 38, p.Total > 0 ? 206 : 290, 32);
                 IronNumber number = null;
                 if (p.Total == 0) number = Put(new IronNumber(p.Percent) { Max = 100 }, 340, 134 + i * 38, 146, 32);
-                else Put(new IronLabel { Text = p.Done + " of " + p.Total + " steps, " + p.Percent + "%", Ink = Painter.Good }, 340, 141 + i * 38, 146, 24);
+                else
+                {
+                    Put(new IronLabel { Text = p.Done + " of " + p.Total + ", " + p.Percent + "%", Ink = Painter.Good }, 250, 141 + i * 38, 126, 24);
+                    if (p.Done < p.Total)
+                        Put(new IronButton("Finish"), 382, 134 + i * 38, 104, 32).Click += delegate
+                        {
+                            note = "";
+                            Apply();
+                            try { p.Finish(); }
+                            catch (Exception e) { note = e.Message; }
+                            BeginInvoke((Action)Build);
+                        };
+                }
                 if (number != null) number.Value = p.Percent;
                 apply.Add(delegate
                 {
@@ -263,13 +297,21 @@ namespace ClaudeMeter
             apply.Add(delegate { settings.RotateSeconds = seconds.Value; });
             var chats = Put(new IronCheck("Show Claude Code chats at work on this PC", settings.TrackChats), 34, y + 94, 452, 32);
             apply.Add(delegate { settings.TrackChats = chats.Checked; });
-            string more = projects.Count > Rows ? (projects.Count - Rows) + " more in the folder." : "";
-            Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 132, 452, 40);
+            string more = projects.Count > Rows ? (projects.Count - Rows) + " more in the folder. " : "";
+            if (settings.TrackChats && atWork == 0) more += "No Claude Code chat is at work on this PC now. For any other chat, click Copy message and paste it there.";
+            var say = Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 132, 452, 40);
             var open = Put(new IronButton("Open folder"), 34, y + 174, 140, 36);
             open.Click += delegate
             {
                 try { Directory.CreateDirectory(dir); Process.Start(dir); }
                 catch (Exception) { }
+            };
+            var copy = Put(new IronButton("Copy message"), 184, y + 174, 150, 36);
+            copy.Click += delegate
+            {
+                try { Clipboard.SetText(Project.Message); say.Text = "Copied. Paste it into a Claude chat that can reach this PC."; }
+                catch (Exception) { say.Text = "Couldn't copy. Try again."; }
+                say.Invalidate();
             };
             var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 382, y + 174, 104, 36);
             CancelButton = done;

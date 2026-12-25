@@ -286,7 +286,6 @@ namespace ClaudeMeter
         public List<string> HiddenProjects = new List<string>();
         public int RotateSeconds = 8;
         public bool TrackChats = true;
-        public bool ProjectsMoved; // out of the folder that 0.0.5 used
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -1984,14 +1983,13 @@ namespace ClaudeMeter
         {
             if (readingProjects) return;
             readingProjects = true;
-            bool moved = settings.ProjectsMoved, track = settings.TrackChats;
-            settings.ProjectsMoved = true;
+            bool track = settings.TrackChats;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Project> all = null;
                 try
                 {
-                    if (!moved) Project.Collect(Project.OldDir, Project.Dir, true);
+                    Project.Collect(Project.OldDir, Project.Dir, true);
                     Project.Collect(Project.Inbox, Project.Dir, false);
                     Project.ClearFinished(Project.Dir, DateTime.UtcNow);
                     all = Project.Load(Project.Dir);
@@ -2281,7 +2279,7 @@ namespace ClaudeMeter
             menu.Items.Add(new ToolStripSeparator());
             Add("Projects and chats...", false, delegate
             {
-                using (var f = new ProjectForm(settings, Project.Dir)) f.ShowDialog();
+                using (var f = new ProjectForm(settings, Project.Dir, projects.FindAll(p => p.State != null).Count)) f.ShowDialog();
                 ReadProjects();
             });
             Add("Alerts...", false, delegate { using (var f = new AlertForm(settings, TestAlert)) f.ShowDialog(); if (report != null) CheckAlerts(); });
@@ -2364,8 +2362,16 @@ namespace ClaudeMeter
             Point c = Cursor.Position;
             if (!dragged && Math.Abs(c.X - downAt.X) + Math.Abs(c.Y - downAt.Y) < 5) return;
             dragged = true;
-            details.Hide();
+            if (!settings.InTray && OnTaskbar(c)) { if (!details.Visible) details.Say("Shrink to tray", new[] { "Let go here to shrink the bar." }, 0, new Rectangle(c.X, Screen.FromPoint(c).WorkingArea.Bottom, 1, 1)); }
+            else details.Hide();
             Location = new Point(formAt.X + c.X - downAt.X, settings.InTray ? formAt.Y : formAt.Y + c.Y - downAt.Y);
+        }
+
+        // Over a taskbar on any screen, or at the very bottom where a hidden one waits.
+        public static bool OnTaskbar(Point c)
+        {
+            Screen screen = Screen.FromPoint(c);
+            return !screen.WorkingArea.Contains(c) || c.Y >= screen.Bounds.Bottom - 2;
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -2385,6 +2391,7 @@ namespace ClaudeMeter
                 else if (report == null && (state == State.NotInstalled || state == State.SignedOut)) OpenSetup();
                 else ShowBar();
             }
+            else if (dragged && OnTaskbar(Cursor.Position)) SetInTray(true); // the bar opens again where it was before
             else if (dragged)
             {
                 settings.X = Right;
