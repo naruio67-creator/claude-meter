@@ -41,9 +41,16 @@ class T{
   var pj=Project.Parse("A","# A\r\n- [x] one\r\n- [ ] two\r\n  * [X] three\r\n[ ] no\r\n- [link](x)\r\nProgress: 90%");Eq(pj.Done,2,"done");Eq(pj.Total,3,"steps");Eq(pj.Percent,66,"steps percent");
   Eq(Project.Parse("B","notes\n**Progress:** 40 %\n").Percent,40,"by hand");Eq(Project.Parse("B","no number, in progress"),null,"no progress");Eq(Project.Parse("B","Progress: 400%").Percent,100,"cap");
   string pd=Path.Combine(Path.GetTempPath(),"cm"+Guid.NewGuid());Eq(Project.Load(pd).Count,0,"no folder");Eq(Project.Add(pd," Kitchen: job? "),null,"add");Eq(Project.Add(pd,"Kitchen job")!=null,true,"twice");Eq(Project.Add(pd," ?. ")!=null,true,"no name");
-  var pl=Project.Load(pd);Eq(pl.Count,1,"one");Eq(pl[0].Name,"Kitchen job","clean name");File.AppendAllText(pl[0].Path,"my notes");pl[0].SetPercent(35);pl=Project.Load(pd);Eq(pl[0].Percent,35,"set");Eq(File.ReadAllText(pl[0].Path).EndsWith("my notes"),true,"notes kept");Directory.Delete(pd,true);
-  var ps=new System.Collections.Generic.List<Project>{new Project{Name="Claude Meter",Percent=80,Done=8,Total=10},new Project{Name="Red Seal study hub and exams",Percent=35},new Project{Name="Website",Percent=100}};
-  int bw=0;for(int i=0;i<3;i++)foreach(bool sm in new[]{false,true}){var pv=new View{State=State.Ready,Report=r,Now=now,Projects=ps,ProjectAt=i,Compact=sm};var pb=Painter.Draw(pv,2,out x,out y);if(!sm){if(i>0)Eq(pb.Width,bw,"steady width");bw=pb.Width;}
+  var pl=Project.Load(pd);Eq(pl.Count,1,"one");Eq(pl[0].Name,"Kitchen job","clean name");File.AppendAllText(pl[0].Path,"my notes");pl[0].SetPercent(35);pl=Project.Load(pd);Eq(pl[0].Percent,35,"set");Eq(File.ReadAllText(pl[0].Path).EndsWith("my notes"),true,"notes kept");
+  string pb1=pd+"in";Directory.CreateDirectory(pb1);File.WriteAllText(pb1+"/Kitchen job.md","- [x] a\n- [ ] b");File.WriteAllText(pb1+"/letter.txt","Dear Bob");Project.Collect(pb1,pd);
+  Eq(Project.Load(pd)[0].Percent,50,"newer list wins");Eq(File.Exists(pb1+"/Kitchen job.md"),false,"taken in");Eq(File.Exists(pb1+"/letter.txt"),true,"other files stay");File.Delete(pb1+"/letter.txt");Project.Collect(pb1,pd);Eq(Directory.Exists(pb1),false,"empty folder goes");Project.Collect(pb1,pd);
+  File.WriteAllText(pd+"/Done.md","- [x] a");Project.ClearFinished(pd,DateTime.UtcNow.AddHours(23));Eq(File.Exists(pd+"/Done.md"),true,"kept a day");Project.ClearFinished(pd,DateTime.UtcNow.AddHours(25));Eq(File.Exists(pd+"/Done.md"),false,"cleared");Eq(File.Exists(pd+"/Kitchen job.md"),true,"unfinished stays");
+  Directory.Delete(pd,true);
+  var cw=new ChatWatch();string cj="note\n[{\"cwd\":\"C:\\\\work\\\\site\",\"kind\":\"background\",\"id\":\"a1\",\"state\":\"working\",\"status\":\"busy\"},{\"cwd\":\"C:\\\\x\",\"kind\":\"interactive\",\"pid\":7,\"status\":\"waiting\",\"name\":\"Fix login\"},{\"cwd\":\"C:\\\\x\",\"kind\":\"interactive\",\"pid\":8,\"status\":\"idle\"},{\"cwd\":\"C:\\\\me\",\"kind\":\"interactive\",\"pid\":9,\"status\":\"busy\"},{\"cwd\":\"C:\\\\y\",\"id\":\"old\",\"state\":\"done\"}]";
+  cw.Update(cj,"C:\\me",now);var chl=cw.Now(now);Eq(chl.Count,2,"chats at work");Eq(chl[0].Name+chl[0].State,"siteWORKING","chat 1");Eq(chl[1].Name+chl[1].State,"Fix loginWAITING","chat 2");
+  cw.Update("unknown option",  "C:\\me",now);Eq(cw.Now(now).Count,2,"no answer keeps them");cw.Update("[{\"cwd\":\"C:\\\\work\",\"id\":\"a1\",\"state\":\"failed\"}]","C:\\me",now);chl=cw.Now(now.AddMinutes(9));Eq(chl[0].State,"FAILED","failed");Eq(chl[1].State,"DONE","ended");Eq(cw.Now(now.AddMinutes(11)).Count,0,"forgotten");
+  var ps=new System.Collections.Generic.List<Project>{new Project{Name="Claude Meter",Percent=80,Done=8,Total=10},new Project{Name="Red Seal study hub and exams",Percent=35},new Project{Name="Website",Percent=100},new Project{Name="Fix login",State="WAITING"},new Project{Name="site",State="WORKING"}};
+  int bw=0;for(int i=0;i<5;i++)foreach(bool sm in new[]{false,true}){var pv=new View{State=State.Ready,Report=r,Now=now,Projects=ps,ProjectAt=i,Compact=sm};var pb=Painter.Draw(pv,2,out x,out y);if(!sm){if(i>0)Eq(pb.Width,bw,"steady width");bw=pb.Width;}
    k("proj"+(sm?"s":"f")+i,pb);if(!sm)k("projt"+i,Painter.DrawStrip(pv,2,88));}
   Eq(Theme.Named("nonsense"),Theme.All[0],"unknown theme");Eq(Theme.Named(null),Theme.All[0],"no theme");
   foreach(Theme th in Theme.All){Theme.Now=Theme.Named(th.Name);Eq(Theme.Now,th,"theme "+th.Name);string n=th.Name.Replace(" ","").ToLower();
@@ -51,5 +58,10 @@ class T{
    k("theme_"+n+"_strip",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},2,88));k("theme_"+n+"_strip1",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},1,44));
    k("theme_"+n+"_note",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},2));
    k("theme_"+n+"_icon",Painter.IconImage(16,0.5));k("theme_"+n+"_dial",Painter.IconImage(256,0.6));}
-  Theme.Now=Theme.All[0];
+  Theme.Now=Theme.All[0];Eq(Theme.All.Count,22,"themes");Eq(Theme.All.FindAll(q=>q.Set=="Anime").Count,7,"anime");
+  var names=new System.Collections.Generic.HashSet<string>();foreach(Theme th in Theme.All)Eq(names.Add(th.Name),true,"name twice "+th.Name);
+  foreach(bool sm in new[]{false,true})foreach(float cl in new[]{0f,0.5f,1f}){var cv=new View{State=State.Ready,Report=r,Now=now,Compact=sm,Clear=cl};var cb=Painter.Draw(cv,1,out x,out y);
+   int pa=cb.GetPixel(cb.Width-32-34,16).A;Eq(cl==0?pa==255:cl==1?pa>=3&&pa<=6:pa>120&&pa<136,true,"plate alpha "+pa+" at "+cl);Eq((int)cb.GetPixel(31,31).A,255,"dial stays");k("clear"+(sm?"s":"f")+(int)(cl*100),cb);
+   k("cleart"+(int)(cl*100),Painter.DrawStrip(cv,1,44));}
+  Eq(TransparencyForm.Whole(0),(byte)255,"solid");Eq(TransparencyForm.Whole(50),(byte)128,"half");Eq(TransparencyForm.Whole(100),(byte)26,"never gone");
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}

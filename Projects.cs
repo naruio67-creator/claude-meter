@@ -1,12 +1,14 @@
-// The progress of the person's own projects. Each project is a small text file in Documents\Claude Projects,
-// so the person, Claude or any other program can keep it up to date.
+// The progress of the person's own projects. Each project is a small temporary file that lives with the program's
+// settings. Claude can hand over a new one through a folder in Documents, and finished ones clear themselves away.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
+using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace ClaudeMeter
@@ -15,10 +17,24 @@ namespace ClaudeMeter
     {
         public string Name = "", Path;
         public int Percent;
+        public string State;    // a chat has no percentage, only what it is doing: one of the words in ChatWatch
         public int Done, Total; // steps ticked off; Total 0 means the number was entered by hand
 
-        public static readonly string Dir = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Claude Projects");
+        public static readonly string Dir = System.IO.Path.Combine(Settings.Dir, "Projects");
+        static readonly string Documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        public static readonly string Inbox = System.IO.Path.Combine(Documents, "Claude Meter", "Projects");
+        public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5
+
+        // What the meter shows for it.
+        public string Reading { get { return State ?? Percent + "%"; } }
+        public string Phrase
+        {
+            get
+            {
+                if (State != null) return State == ChatWatch.Waiting ? "waiting for you" : State.ToLowerInvariant();
+                return Percent + "% done" + (Total > 0 ? ", " + Done + " of " + Total + " steps" : "");
+            }
+        }
 
         static readonly Regex Step = new Regex(@"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[([ xX])\][ \t]+\S", RegexOptions.Multiline);
         static readonly Regex Line = new Regex(@"^([ \t#>*_-]*progress[ \t*_]*:[ \t*_]*)(\d{1,3})([ \t]*%)", RegexOptions.Multiline | RegexOptions.IgnoreCase);
@@ -64,6 +80,32 @@ namespace ClaudeMeter
             return list;
         }
 
+        // Moves project files into the program's own folder, over older ones with the same name.
+        public static void Collect(string from, string dir)
+        {
+            foreach (Project p in Load(from))
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    string to = System.IO.Path.Combine(dir, System.IO.Path.GetFileName(p.Path));
+                    File.Copy(p.Path, to, true);
+                    File.SetLastWriteTimeUtc(to, DateTime.UtcNow);
+                    File.Delete(p.Path);
+                }
+                catch (IOException) { } // tried again soon
+                catch (UnauthorizedAccessException) { }
+            try { if (Directory.Exists(from) && Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // Finished projects stay for a day, then go to the Recycle Bin.
+        public static void ClearFinished(string dir, DateTime now)
+        {
+            foreach (Project p in Load(dir))
+                if (p.Percent >= 100 && now - File.GetLastWriteTimeUtc(p.Path) > TimeSpan.FromDays(1)) Native.Recycle(p.Path);
+        }
+
         // Returns what went wrong, or null.
         public static string Add(string dir, string name)
         {
@@ -91,6 +133,67 @@ namespace ClaudeMeter
         }
     }
 
+    // Follows the Claude Code chats on this PC through "claude agents --json --all", which Anthropic documents for
+    // other programs: https://code.claude.com/docs/en/agent-view#read-session-state-from-a-script
+    class ChatWatch
+    {
+        public const string Working = "WORKING", Waiting = "WAITING", Finished = "DONE", Failed = "FAILED";
+
+        class Seen { public Project Chat; public DateTime Ended = DateTime.MaxValue; }
+        readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
+        DateTime readAt = DateTime.MinValue;
+
+        public List<Project> Read(string workDir, DateTime now)
+        {
+            if (now - readAt > TimeSpan.FromSeconds(55))
+            {
+                readAt = now;
+                string claude = UsageReader.FindClaude(), output, error;
+                if (claude != null && UsageReader.Run(claude, "agents --json --all", workDir, 20000, out output, out error)) Update(output, workDir, now);
+            }
+            return Now(now);
+        }
+
+        // Chats at work, and for ten minutes those that were at work and ended.
+        public List<Project> Now(DateTime now)
+        {
+            var list = new List<Project>();
+            foreach (string id in new List<string>(seen.Keys))
+                if (seen[id].Ended != DateTime.MaxValue && now - seen[id].Ended > TimeSpan.FromMinutes(10)) seen.Remove(id);
+                else list.Add(seen[id].Chat);
+            return list;
+        }
+
+        public void Update(string output, string workDir, DateTime now)
+        {
+            object[] rows = null;
+            int start = output.IndexOf('[');
+            try { if (start >= 0) rows = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output.Substring(start)) as object[]; }
+            catch (Exception) { }
+            if (rows == null) return; // an older Claude Code, or no answer: keep what was known
+            var active = new List<string>();
+            var failed = new List<string>();
+            foreach (object row in rows)
+            {
+                Func<string, string> get = key => Convert.ToString(UsageReader.Get(row, key), CultureInfo.InvariantCulture) ?? "";
+                string id = get("sessionId"), cwd = get("cwd"), state = get("state"), status = get("status");
+                if (id.Length == 0) id = get("id").Length > 0 ? get("id") : get("pid");
+                if (id.Length == 0 || string.Equals(cwd.TrimEnd('\\'), workDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) continue; // that is this app asking
+                if (state == "failed" || state == "stopped") failed.Add(id);
+                string doing = state == "blocked" || status == "waiting" ? Waiting : state == "working" || (state.Length == 0 && status == "busy") ? Working : null;
+                if (doing == null) continue;
+                string name = get("name");
+                if (name.Length == 0) name = cwd.TrimEnd('\\', '/').Substring(cwd.TrimEnd('\\', '/').LastIndexOfAny(new[] { '\\', '/' }) + 1);
+                if (name.Length == 0) name = "Claude Code";
+                active.Add(id);
+                seen[id] = new Seen { Chat = new Project { Name = name, State = doing } };
+            }
+            foreach (string id in new List<string>(seen.Keys))
+                if (!active.Contains(id) && seen[id].Ended == DateTime.MaxValue)
+                    seen[id] = new Seen { Chat = new Project { Name = seen[id].Chat.Name, State = failed.Contains(id) ? Failed : Finished }, Ended = now };
+        }
+    }
+
     class ProjectForm : IronForm
     {
         const int Rows = 8;
@@ -99,7 +202,7 @@ namespace ClaudeMeter
         readonly List<Action> apply = new List<Action>();
         string note = "";
 
-        public ProjectForm(Settings settings, string dir) : base("Projects", 520, 400)
+        public ProjectForm(Settings settings, string dir) : base("Projects and chats", 520, 400)
         {
             this.settings = settings;
             this.dir = dir;
@@ -122,8 +225,8 @@ namespace ClaudeMeter
             List<Project> projects = Project.Load(dir);
             int rows = Math.Min(Rows, projects.Count);
             float y = 134 + Math.Max(1, rows) * 38;
-            ClientSize = new Size(Iron.Px(520), Iron.Px(y + 184));
-            Put(new IronLabel { Text = "Tick the projects to show. If a project's file holds a checklist, its progress counts itself." }, 34, 74, 452, 56);
+            ClientSize = new Size(Iron.Px(520), Iron.Px(y + 222));
+            Put(new IronLabel { Text = "Tick the projects to show. A checklist counts itself. Finished projects clear away after a day." }, 34, 74, 452, 56);
             if (rows == 0) Put(new IronLabel { Text = "No projects yet. Type a name below and click Add.", Ink = Painter.Good }, 34, 138, 452, 26);
             for (int i = 0; i < rows; i++)
             {
@@ -150,18 +253,20 @@ namespace ClaudeMeter
                 note = Project.Add(dir, frame.Box.Text) ?? note;
                 BeginInvoke((Action)Build); // the button itself is replaced
             };
-            Put(new IronLabel { Text = "Seconds before the next project:" }, 34, y + 60, 300, 24);
+            Put(new IronLabel { Text = "Seconds before the next one:" }, 34, y + 60, 300, 24);
             var seconds = Put(new IronNumber(settings.RotateSeconds) { Min = 3, Max = 60, Unit = "s" }, 340, y + 54, 146, 32);
             apply.Add(delegate { settings.RotateSeconds = seconds.Value; });
+            var chats = Put(new IronCheck("Show Claude Code chats at work on this PC", settings.TrackChats), 34, y + 94, 452, 32);
+            apply.Add(delegate { settings.TrackChats = chats.Checked; });
             string more = projects.Count > Rows ? (projects.Count - Rows) + " more in the folder." : "";
-            Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 94, 452, 40);
-            var open = Put(new IronButton("Open folder"), 34, y + 136, 140, 36);
+            Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 132, 452, 40);
+            var open = Put(new IronButton("Open folder"), 34, y + 174, 140, 36);
             open.Click += delegate
             {
                 try { Directory.CreateDirectory(dir); Process.Start(dir); }
                 catch (Exception) { }
             };
-            var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 382, y + 136, 104, 36);
+            var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 382, y + 174, 104, 36);
             CancelButton = done;
             AcceptButton = add;
             ResumeLayout();

@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.5.0")]
+[assembly: AssemblyVersion("0.0.6.0")]
 
 namespace ClaudeMeter
 {
@@ -107,7 +107,7 @@ namespace ClaudeMeter
             return State.Failed;
         }
 
-        static bool Run(string exe, string args, string workDir, int timeoutMs, out string output, out string error)
+        public static bool Run(string exe, string args, string workDir, int timeoutMs, out string output, out string error)
         {
             output = "";
             error = "";
@@ -277,8 +277,12 @@ namespace ClaudeMeter
         public int StripFromRight; // how far the taskbar plate was dragged away from the clock
         public int RefreshMinutes = 2;
         public string Theme = "Imperium";
+        public int ClearBar, ClearSmall, ClearStrip; // how see-through each size is, in percent
+        public bool SolidText = true;                // only the plate behind the numbers fades
         public List<string> HiddenProjects = new List<string>();
         public int RotateSeconds = 8;
+        public bool TrackChats = true;
+        public bool ProjectsMoved; // out of the folder that 0.0.5 used
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -292,6 +296,9 @@ namespace ClaudeMeter
             catch (Exception) { }
             s = s ?? new Settings();
             s.HiddenProjects = s.HiddenProjects ?? new List<string>();
+            s.ClearBar = Math.Max(0, Math.Min(100, s.ClearBar));
+            s.ClearSmall = Math.Max(0, Math.Min(100, s.ClearSmall));
+            s.ClearStrip = Math.Max(0, Math.Min(100, s.ClearStrip));
             s.RotateSeconds = Math.Max(3, Math.Min(60, s.RotateSeconds));
             s.RefreshMinutes = Math.Max(1, Math.Min(60, s.RefreshMinutes));
             if (s.Alerts == null || s.Alerts.Count != 4) s.Alerts = DefaultAlerts();
@@ -398,13 +405,16 @@ namespace ClaudeMeter
         public List<Project> Projects = new List<Project>(); // one is shown at a time
         public int ProjectAt;
         public float Fade = 1; // how far the shown project has appeared
+        public float Clear;    // how far the plate has faded away, 0 to 1
     }
 
     // The fonts are built into the program, so the bar looks the same on every PC.
     static class Fonts
     {
         static readonly PrivateFontCollection loaded = new PrivateFontCollection();
-        public static readonly FontFamily Gothic = Load("MeterCinzel.ttf", "Palatino Linotype");
+        static readonly FontFamily carved = Load("MeterCinzel.ttf", "Palatino Linotype");
+        static readonly FontFamily modern = Load("ChakraPetch-SemiBold.ttf", "Segoe UI Semibold");
+        public static FontFamily Gothic { get { return Theme.Now.Modern ? modern : carved; } } // the theme's lettering
         public static readonly FontFamily Machine = Load("ShareTechMono-Regular.ttf", "Consolas");
 
         static FontFamily Load(string resource, string fallback)
@@ -540,17 +550,22 @@ namespace ClaudeMeter
                 add(Look.Label, Short(now.Name, most), Parchment, 6);
                 list[list.Count - 1].Same = v.Projects.ConvertAll(q => Short(q.Name, most)).ToArray();
                 list[list.Count - 1].Alpha = v.Fade;
-                add(Look.Screen, now.Percent + "%", ProjectColor(now), v.Compact ? 10 : 6);
-                list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.Percent + "%").ToArray();
+                add(Look.Screen, now.Reading, ProjectColor(now), v.Compact ? 10 : 6);
+                list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.Reading).ToArray();
                 list[list.Count - 1].Alpha = v.Fade;
-                if (!v.Compact) add(Look.Quiet, "done", Faded, 10);
+                if (!v.Compact) { add(Look.Quiet, now.State == null ? "done" : "", Faded, 10); list[list.Count - 1].Same = v.Projects.ConvertAll(q => q.State == null ? "done" : "").ToArray(); }
             }
             if (v.Stale && !v.Compact) { add(Look.Rivet, "", Brass, 10); add(Look.Label, "Not updated", Warn, 10); }
             return list;
         }
 
         // Progress is no warning, so it keeps to the theme's metal until it is finished.
-        static Color ProjectColor(Project p) { return p.Percent >= 100 ? Good : BrassLight; }
+        static Color ProjectColor(Project p)
+        {
+            if (p.State == ChatWatch.Waiting) return Warn;
+            if (p.State == ChatWatch.Failed) return Bad;
+            return p.Percent >= 100 || p.State == ChatWatch.Finished ? Good : BrassLight;
+        }
 
         public static string Short(string text, int most) { return text.Length <= most ? text : text.Substring(0, most - 1).TrimEnd() + "\u2026"; }
 
@@ -560,24 +575,25 @@ namespace ClaudeMeter
             const float Height = 62, Top = 10, Plate = 40, Start = 66;
             var fmt = StringFormat.GenericTypographic;
             var pieces = Pieces(v);
-            using (var label = Fonts.Make(Fonts.Gothic, 13.5f))
-            using (var quiet = Fonts.Make(Fonts.Gothic, 12))
-            using (var screen = Fonts.Make(Fonts.Machine, 18))
+            grid = s;
+            using (var label = Fonts.Make(Fonts.Gothic, Snap(13.6f)))
+            using (var quiet = Fonts.Make(Fonts.Gothic, Snap(12.4f)))
+            using (var screen = Fonts.Make(Fonts.Machine, Snap(18.6f)))
             {
                 Func<Piece, Font> fontOf = p => p.Look == Look.Screen ? screen : p.Look == Look.Label ? label : quiet;
                 float x = Start;
                 using (var probe = new Bitmap(1, 1))
                 using (var g = Graphics.FromImage(probe))
                 {
-                    g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                     foreach (Piece p in pieces)
                     {
-                        p.X = x;
+                        p.X = x = Snap(x);
                         p.W = p.Look == Look.Rivet ? 5 : g.MeasureString(p.Text, fontOf(p), 4000, fmt).Width;
                         float own = p.W;
                         if (p.Same != null) foreach (string t in p.Same) p.W = Math.Max(p.W, g.MeasureString(t, fontOf(p), 4000, fmt).Width);
                         p.Shift = p.W - own;
-                        if (p.Look == Look.Screen) p.W += 14;
+                        if (p.Look == Look.Screen) p.W = Snap(p.W + 14);
                         x += p.W + p.Gap;
                     }
                 }
@@ -585,43 +601,143 @@ namespace ClaudeMeter
                 seal = Rectangle.Round(new RectangleF((x - 2) * s, 6 * s, 32 * s, (Height - 6) * s));
                 close = Rectangle.Round(new RectangleF((x + 30) * s, Top * s, 30 * s, Plate * s));
 
-                var bmp = new Bitmap((int)Math.Ceiling(width * s), (int)Math.Ceiling(Height * s), PixelFormat.Format32bppArgb);
+                double left = WeekLeft(v);
+                var key = new StringBuilder(left + "|");
+                foreach (Piece p in pieces) if (p.Look == Look.Screen || p.Look == Look.Rivet) key.Append(p.X + "," + p.W + "," + p.Color.ToArgb() + ";");
+                Bitmap bmp = Backdrop(key.ToString(), (int)Math.Ceiling(width * s), (int)Math.Ceiling(Height * s), s, v.Clear,
+                    g => IronPlate(g, new RectangleF(Snap(26), Snap(Top), Snap(width - 28), Snap(Plate))),
+                    g =>
+                    {
+                        foreach (Piece p in pieces) if (p.Look == Look.Screen) Screen(g, new RectangleF(p.X, Snap(mid - 13), p.W, Snap(26)), p.Color);
+                    },
+                    g =>
+                    {
+                        foreach (Piece p in pieces) if (p.Look == Look.Rivet) Rivet(g, p.X + 2.5f, mid, 2.8f);
+                        Dial(g, 31, 31, 29, left);
+                        Forge.DrawToken(g, x + 14, mid - 4);
+                        float cx = x + 45, r = 4;
+                        foreach (bool shade in new[] { true, false })
+                            using (var pen = new Pen(shade ? Color.FromArgb(150, 0, 0, 0) : BrassLight, shade ? 3.6f : 2) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                            {
+                                g.DrawLine(pen, cx - r, mid - r, cx + r, mid + r);
+                                g.DrawLine(pen, cx - r, mid + r, cx + r, mid - r);
+                            }
+                    });
                 using (var g = Graphics.FromImage(bmp))
                 {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                    g.TextRenderingHint = TextRenderingHint.AntiAlias;
-                    g.ScaleTransform(s, s);
-                    IronPlate(g, new RectangleF(26, Top, width - 28, Plate));
-
+                    Lettering(g, s);
                     foreach (Piece p in pieces)
                     {
-                        if (p.Look == Look.Rivet) { Rivet(g, p.X + 2.5f, mid, 2.8f); continue; }
-                        Font f = fontOf(p);
+                        if (p.Look == Look.Rivet) continue;
+                        Color c = Color.FromArgb((int)(255 * p.Alpha), p.Color);
                         if (p.Look == Look.Screen)
                         {
-                            Screen(g, new RectangleF(p.X, mid - 13, p.W, 26), p.Color);
-                            Glow(g, p.Text, f, Color.FromArgb((int)(255 * p.Alpha), p.Color), p.X + p.W / 2, mid);
+                            Halo(g, p.Text, fontOf(p), c.A * v.Clear, p.X + p.W / 2, mid, true);
+                            Glow(g, p.Text, fontOf(p), c, p.X + p.W / 2, mid);
                             continue;
                         }
-                        Write(g, p.Text, f, Color.FromArgb((int)(255 * p.Alpha), p.Color), p.X + p.Shift, mid, false);
-                    }
-
-                    double left = -1;
-                    if (v.Report != null)
-                        foreach (Limit l in v.Report.Limits)
-                            if (l.Kind == "weekly_all" && !l.Expired(v.Now)) left = 1 - l.Used / 100;
-                    Dial(g, 31, 31, 29, left);
-                    Forge.DrawToken(g, x + 14, mid - 4);
-                    using (var pen = new Pen(BrassLight, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    {
-                        float cx = x + 45, r = 4;
-                        g.DrawLine(pen, cx - r, mid - r, cx + r, mid + r);
-                        g.DrawLine(pen, cx - r, mid + r, cx + r, mid - r);
+                        Halo(g, p.Text, fontOf(p), c.A * v.Clear, p.X + p.Shift, mid);
+                        Write(g, p.Text, fontOf(p), c, p.X + p.Shift, mid, false);
                     }
                 }
+                grid = 0;
                 return bmp;
             }
+        }
+
+        // While this is set, edges and letters are moved onto whole pixels of the screen, which keeps them sharp.
+        // It is the number of real pixels in one unit of the drawing.
+        static float grid;
+
+        static float Snap(float n) { return grid <= 0 ? n : (float)Math.Round(n * grid) / grid; }
+
+        static void Lettering(Graphics g, float scale)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.ScaleTransform(scale, scale);
+        }
+
+        static string backdropKey;
+        static Bitmap backdrop;
+
+        // Everything behind the letters. It is kept, because it changes far less often than they do.
+        static Bitmap Backdrop(string key, int w, int h, float scale, float clear, Action<Graphics> plate, Action<Graphics> screens, Action<Graphics> metal)
+        {
+            key = Theme.Now.Name + "|" + w + "|" + h + "|" + scale + "|" + clear + "|" + key;
+            if (key != backdropKey)
+            {
+                var all = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(all))
+                {
+                    var whole = new Rectangle(0, 0, w, h);
+                    using (var b = Layer(w, h, scale, 1 - clear, 0, plate)) g.DrawImage(b, whole);
+                    using (var b = Layer(w, h, scale, 1 - 0.45f * clear, 0, screens)) g.DrawImage(b, whole);
+                    using (var b = Layer(w, h, scale, 1, scale < 1.6f ? 0.45f : 0.2f, metal)) g.DrawImage(b, whole);
+                }
+                if (backdrop != null) backdrop.Dispose();
+                backdrop = all;
+                backdropKey = key;
+            }
+            return backdrop.Clone(new Rectangle(0, 0, w, h), PixelFormat.Format32bppArgb);
+        }
+
+        // Draws several times larger and shrinks the result, so that small shapes keep their detail.
+        static Bitmap Layer(int w, int h, float scale, float opacity, float sharpen, Action<Graphics> draw)
+        {
+            int k = w * h > 200000 ? 2 : scale < 1.6f ? 4 : 3, wide = w * k, n = w * h * 4;
+            var big = new byte[wide * h * k * 4];
+            using (var bmp = new Bitmap(wide, h * k, PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    Smooth(g);
+                    g.ScaleTransform(scale * k, scale * k);
+                    draw(g);
+                }
+                BitmapData d = bmp.LockBits(new Rectangle(0, 0, wide, h * k), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+                Marshal.Copy(d.Scan0, big, 0, big.Length);
+                bmp.UnlockBits(d);
+            }
+            var small = new byte[n];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int blue = 0, green = 0, red = 0, alpha = 0;
+                    for (int j = 0; j < k; j++)
+                    {
+                        int at = ((y * k + j) * wide + x * k) * 4;
+                        for (int i = 0; i < k; i++, at += 4) { blue += big[at]; green += big[at + 1]; red += big[at + 2]; alpha += big[at + 3]; }
+                    }
+                    int to = (y * w + x) * 4, all = k * k;
+                    small[to] = (byte)(blue / all); small[to + 1] = (byte)(green / all); small[to + 2] = (byte)(red / all); small[to + 3] = (byte)(alpha / all);
+                }
+            byte[] done = sharpen > 0 ? (byte[])small.Clone() : small;
+            if (sharpen > 0)
+                for (int y = 1; y < h - 1; y++)
+                    for (int x = 1; x < w - 1; x++)
+                    {
+                        int at = (y * w + x) * 4;
+                        if (small[at + 3] == 0) continue;
+                        for (int c = 0; c < 3; c++)
+                        {
+                            float around = (small[at + c - 4] + small[at + c + 4] + small[at + c - w * 4] + small[at + c + w * 4]) / 4f;
+                            done[at + c] = (byte)Math.Max(0, Math.Min(small[at + 3], small[at + c] + sharpen * (small[at + c] - around)));
+                        }
+                    }
+            if (opacity < 1)
+                for (int at = 0; at < n; at += 4)
+                {
+                    bool there = done[at + 3] > 60;
+                    for (int c = 0; c < 4; c++) done[at + c] = (byte)(done[at + c] * opacity);
+                    // Windows sends clicks through what can't be seen at all.
+                    if (there && done[at + 3] < 3) done[at + 3] = 3;
+                }
+            var result = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            BitmapData o = result.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+            Marshal.Copy(done, 0, o.Scan0, n);
+            result.UnlockBits(o);
+            return result;
         }
 
         // The tray version: a small plate that sits on the taskbar. h is the height to fill, in real pixels.
@@ -632,55 +748,78 @@ namespace ClaudeMeter
             if (v.Report != null)
                 foreach (Limit l in v.Report.Limits)
                     if (l.Kind == "session" || l.Kind == "weekly_all") shown.Add(l);
-            const float Cell = 60, Wide = 84, Start = 43;
+            const float Cell = 60, Wide = 94, Start = 43;
             string message = v.State == State.Loading ? "Waking..." : v.State == State.NotInstalled || v.State == State.SignedOut ? "Set up" : "No data";
             float width = Start + (shown.Count == 0 ? 74 : shown.Count * (Cell + 5)) + (v.Projects.Count > 0 ? Wide + 5 : 0) + 6;
-            var bmp = new Bitmap((int)Math.Ceiling(width * u), h, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
-            using (var tiny = Fonts.Make(Fonts.Gothic, 9.5f))
-            using (var big = Fonts.Make(Fonts.Machine, 18))
-            using (var label = Fonts.Make(Fonts.Gothic, 13))
+            grid = u;
+            Project project = v.Projects.Count == 0 ? null : v.Projects[v.ProjectAt % v.Projects.Count];
+            // The glass boxes: where they are, their colour and how full their bar is.
+            var glass = new List<RectangleF>();
+            var colors = new List<Color>();
+            var shares = new List<float>();
+            for (int i = 0; i < shown.Count; i++)
             {
-                Smooth(g);
-                g.ScaleTransform(u, u);
-                IronPlate(g, new RectangleF(16, 1, width - 17, 38));
-                if (shown.Count == 0) Write(g, message, label, Parchment, Start + 2, 20, false);
-                for (int i = 0; i < shown.Count; i++)
+                Limit l = shown[i];
+                bool known = !l.Expired(v.Now);
+                glass.Add(new RectangleF(Snap(Start + i * (Cell + 5)), Snap(5), Snap(Cell), Snap(30)));
+                colors.Add(!known || v.Stale ? Asleep : ColorFor(l));
+                shares.Add(known ? (float)(v.ShowUsed ? l.Used : 100 - l.Used) / 100 : 0);
+            }
+            if (project != null)
+            {
+                glass.Add(new RectangleF(Snap(width - Wide - 11), Snap(5), Snap(Wide), Snap(30)));
+                colors.Add(ProjectColor(project));
+                shares.Add(project.State == ChatWatch.Finished ? 1 : project.Percent / 100f);
+            }
+            double left = WeekLeft(v);
+            var key = new StringBuilder(left + "|" + v.ProjectAt + "|" + v.Projects.Count + "|");
+            for (int i = 0; i < glass.Count; i++) key.Append(colors[i].ToArgb() + "," + shares[i] + ";");
+            Bitmap bmp = Backdrop(key.ToString(), (int)Math.Ceiling(width * u), h, u, v.Clear,
+                g => IronPlate(g, new RectangleF(Snap(16), Snap(1), Snap(width - 17), Snap(38))),
+                g => { for (int i = 0; i < glass.Count; i++) Screen(g, glass[i], colors[i]); },
+                g =>
                 {
-                    Limit l = shown[i];
-                    bool known = !l.Expired(v.Now);
-                    Color c = !known || v.Stale ? Asleep : ColorFor(l);
-                    float x = Start + i * (Cell + 5);
-                    var glass = new RectangleF(x, 5, Cell, 30);
-                    Screen(g, glass, c);
-                    Write(g, l.Name, tiny, Parchment, x + Cell / 2, 11.5f, true);
-                    Glow(g, known ? Percent(l, v.ShowUsed) : "...", big, c, x + Cell / 2, 22.5f);
-                    // How much of the limit the number stands for.
-                    float share = known ? (float)(v.ShowUsed ? l.Used : 100 - l.Used) / 100 : 0;
-                    using (var track = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(track, x + 5, 31, Cell - 10, 2);
-                    using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Cell - 10) * share, 2);
-                }
-                if (v.Projects.Count > 0)
-                {
-                    int at = v.ProjectAt % v.Projects.Count, n = v.Projects.Count;
-                    Project p = v.Projects[at];
-                    Color c = ProjectColor(p), faded = Color.FromArgb((int)(255 * v.Fade), c);
-                    float x = width - Wide - 11, middle = x + Wide / 2;
-                    Screen(g, new RectangleF(x, 5, Wide, 30), c);
-                    string name = p.Name;
-                    for (int most = 18; most > 3 && g.MeasureString(name, tiny, 4000, StringFormat.GenericTypographic).Width > Wide - 10; most--) name = Short(p.Name, most);
-                    Write(g, name, tiny, Color.FromArgb(faded.A, Parchment), middle, 11.5f, true);
-                    Glow(g, p.Percent + "%", big, faded, middle, 22.5f);
-                    using (var track = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(track, x + 5, 31, Wide - 10, 2);
-                    using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Wide - 10) * p.Percent / 100f, 2);
+                    for (int i = 0; i < glass.Count; i++)
+                    {
+                        // How much of the limit the number stands for.
+                        var track = new RectangleF(glass[i].X + Snap(5), Snap(30.5f), glass[i].Width - 2 * Snap(5), Snap(2.4f));
+                        using (var b = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(b, track);
+                        track.Width = Snap(track.Width * Math.Max(0, Math.Min(1, shares[i])));
+                        using (var b = new SolidBrush(colors[i])) g.FillRectangle(b, track);
+                    }
                     // One dot for each project, with the shown one lit.
+                    int n = v.Projects.Count;
                     if (n > 1 && n <= 6)
                         for (int i = 0; i < n; i++)
-                            using (var dot = new SolidBrush(i == at ? c : Blend(Color.Black, Brass, 0.55f)))
-                                g.FillEllipse(dot, x + Wide - 8, 22.5f - (n - 1) * 1.8f + i * 3.6f - 1.2f, 2.4f, 2.4f);
+                            using (var dot = new SolidBrush(i == v.ProjectAt % n ? colors[colors.Count - 1] : Blend(Color.Black, Brass, 0.55f)))
+                                g.FillEllipse(dot, glass[glass.Count - 1].Right - 8, 22.5f - (n - 1) * 1.8f + i * 3.6f - 1.2f, 2.4f, 2.4f);
+                    Dial(g, 20, 20, 19.6f, left);
+                });
+            using (var g = Graphics.FromImage(bmp))
+            using (var tiny = Fonts.Make(Fonts.Gothic, Snap(10.4f)))
+            using (var big = Fonts.Make(Fonts.Machine, Snap(18.6f)))
+            using (var label = Fonts.Make(Fonts.Gothic, Snap(13)))
+            {
+                Lettering(g, u);
+                Action<string, string, Color, float, float> cell = (name, number, c, middle, solid) =>
+                {
+                    int ink = (int)(255 * solid);
+                    Halo(g, name, tiny, ink * v.Clear, middle, 10.7f, true);
+                    Write(g, name, tiny, Color.FromArgb(ink, Parchment), middle, 10.7f, true);
+                    Halo(g, number, big, ink * v.Clear, middle, 22.3f, true);
+                    Glow(g, number, big, Color.FromArgb(ink, c), middle, 22.3f);
+                };
+                if (shown.Count == 0) { Halo(g, message, label, 255 * v.Clear, Start + 2, 20); Write(g, message, label, Parchment, Start + 2, 20, false); }
+                for (int i = 0; i < shown.Count; i++)
+                    cell(shown[i].Name, !shown[i].Expired(v.Now) ? Percent(shown[i], v.ShowUsed) : "...", colors[i], glass[i].X + Cell / 2, 1);
+                if (project != null)
+                {
+                    string name = project.Name;
+                    for (int most = 18; most > 3 && g.MeasureString(name, tiny, 4000, StringFormat.GenericTypographic).Width > Wide - 10; most--) name = Short(project.Name, most);
+                    cell(name, project.Reading, colors[shown.Count], glass[shown.Count].X + Wide / 2, v.Fade);
                 }
-                Dial(g, 20, 20, 19.5f, WeekLeft(v));
             }
+            grid = 0;
             return bmp;
         }
 
@@ -765,17 +904,34 @@ namespace ClaudeMeter
         {
             SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
             if (centre) x -= size.Width / 2;
+            x = Snap(x);
+            y = Snap(y - size.Height / 2) + size.Height / 2;
             using (var shade = new SolidBrush(Color.FromArgb(200 * c.A / 255, 0, 0, 0))) g.DrawString(text, f, shade, x, y - size.Height / 2 + 1, StringFormat.GenericTypographic);
             using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y - size.Height / 2, StringFormat.GenericTypographic);
+        }
+
+        // A dark edge around the text, for when the plate behind it has faded. strength is 0 to 255.
+        static void Halo(Graphics g, string text, Font f, float strength, float x, float y, bool centre = false)
+        {
+            if (strength < 1) return;
+            SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
+            x = Snap(centre ? x - size.Width / 2 : x);
+            y = Snap(y - size.Height / 2);
+            float one = grid > 0 ? Math.Max(1, (float)Math.Round(grid)) / grid : 1;
+            using (var b = new SolidBrush(Color.FromArgb((int)(strength * 0.62f), 0, 0, 0)))
+                for (int i = -1; i <= 1; i++)
+                    for (int j = -1; j <= 1; j++)
+                        if (i != 0 || j != 0) g.DrawString(text, f, b, x + i * one, y + j * one, StringFormat.GenericTypographic);
         }
 
         // Cogitator text, centred on x and y.
         static void Glow(Graphics g, string text, Font f, Color c, float x, float y)
         {
             SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
-            x -= size.Width / 2;
-            y -= size.Height / 2;
-            using (var glow = new SolidBrush(Color.FromArgb(45 * c.A / 255, c)))
+            x = Snap(x - size.Width / 2);
+            y = Snap(y - size.Height / 2);
+            // On few pixels the glow only blurs the number.
+            if (grid <= 0 || grid >= 1.6f) using (var glow = new SolidBrush(Color.FromArgb(45 * c.A / 255, c)))
                 foreach (var o in new[] { new PointF(-1, 0), new PointF(1, 0), new PointF(0, -1), new PointF(0, 1) })
                     g.DrawString(text, f, glow, x + o.X, y + o.Y, StringFormat.GenericTypographic);
             using (var b = new SolidBrush(c)) g.DrawString(text, f, b, x, y, StringFormat.GenericTypographic);
@@ -797,7 +953,7 @@ namespace ClaudeMeter
         {
             using (var trim = Forge.Outline(r, 8))
             using (var b = new LinearGradientBrush(RectangleF.Inflate(r, 1, 1), BrassLight, BrassDark, 90f)) g.FillPath(b, trim);
-            var inner = RectangleF.Inflate(r, -2.5f, -2.5f);
+            var inner = RectangleF.Inflate(r, -Snap(2.4f), -Snap(2.4f));
             using (var iron = Forge.Outline(inner, 7))
             using (var b = new LinearGradientBrush(RectangleF.Inflate(inner, 1, 1), Theme.Now.PlateTop, Theme.Now.PlateBottom, 90f))
             using (var line = new Pen(Color.FromArgb(255, 10, 8, 8), 1))
@@ -821,12 +977,17 @@ namespace ClaudeMeter
         {
             using (var frame = Forge.Outline(r, 3.5f))
             using (var glass = new SolidBrush(Color.FromArgb(255, c.R / 16, c.G / 14, c.B / 16)))
-            using (var pen = new Pen(Brass, 1.2f))
+            using (var pen = new Pen(Brass, grid > 0 ? 2 * Math.Max(1, (float)Math.Round(grid * 1.1f)) / grid : 1.2f) { Alignment = PenAlignment.Center })
             {
                 g.FillPath(glass, frame);
                 using (var scan = new Pen(Color.FromArgb(20, c), 1))
                     for (float y = r.Y + 3; y < r.Bottom - 2; y += 3) g.DrawLine(scan, r.X + 2, y, r.Right - 2, y);
+                if (grid <= 0) { g.DrawPath(pen, frame); return; }
+                // Only the inner half of a line twice as wide, so that its edges lie on whole pixels.
+                GraphicsState state = g.Save();
+                g.SetClip(frame, CombineMode.Intersect);
                 g.DrawPath(pen, frame);
+                g.Restore(state);
             }
         }
 
@@ -834,13 +995,14 @@ namespace ClaudeMeter
         public static void Dial(Graphics g, float cx, float cy, float r, double left)
         {
             Forge.DrawRim(g, cx, cy, r);
-            float well = r * 0.82f, track = r * 0.13f, mid = r * 0.73f;
+            bool small = grid > 0 && r * grid < 32; // a thinner ring leaves more room for the emblem
+            float well = r * 0.82f, track = r * (small ? 0.115f : 0.13f), mid = r * (small ? 0.757f : 0.73f);
             using (var b = new SolidBrush(Theme.Now.Well)) g.FillEllipse(b, cx - well, cy - well, 2 * well, 2 * well);
             var arc = new RectangleF(cx - mid, cy - mid, 2 * mid, 2 * mid);
             using (var pen = new Pen(Blend(Theme.Now.Well, Faded, 0.28f), track)) g.DrawEllipse(pen, arc);
             float f = (float)Math.Max(0, Math.Min(1, left));
             if (f > 0) using (var pen = new Pen(Theme.Now.Arc, track)) g.DrawArc(pen, arc, -90, 359.9f * f);
-            Forge.DrawEmblem(g, cx, cy + r * 0.02f, r * 0.58f);
+            Forge.DrawEmblem(g, cx, cy + r * 0.02f, r * (small ? 0.645f : 0.58f));
         }
 
         public static void Skull(Graphics g, float cx, float cy, float u)
@@ -922,15 +1084,11 @@ namespace ClaudeMeter
 
         public static Bitmap IconImage(int size, double left)
         {
-            var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
+            return Layer(size, size, 1, 1, size <= 64 ? 0.4f : 0, g =>
             {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 if (size <= 24) SmallIcon(g, size, left);
                 else Dial(g, size / 2f, size / 2f, size / 2f - 0.5f, left);
-            }
-            return bmp;
+            });
         }
     }
 
@@ -1045,6 +1203,7 @@ namespace ClaudeMeter
     class IronButton : Button
     {
         bool over, pressed;
+        public bool Lit; // the page that is open
 
         public IronButton(string text) { Text = text; Cursor = Cursors.Hand; }
 
@@ -1059,8 +1218,8 @@ namespace ClaudeMeter
             g.Clear(Iron.Metal);
             Painter.Smooth(g);
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
-            Color fill = !Enabled ? Painter.Blend(Iron.Metal, Theme.Now.Button, 0.3f) : pressed ? Theme.Now.AccentDark : over ? Theme.Now.Accent : Theme.Now.Button;
-            Iron.Frame(g, r, fill, !Enabled ? Painter.BrassDark : over || Focused ? Painter.BrassLight : Painter.Brass, 6 * Iron.Scale);
+            Color fill = !Enabled ? Painter.Blend(Iron.Metal, Theme.Now.Button, 0.3f) : pressed ? Theme.Now.AccentDark : over || Lit ? Theme.Now.Accent : Theme.Now.Button;
+            Iron.Frame(g, r, fill, !Enabled ? Painter.BrassDark : over || Focused || Lit ? Painter.BrassLight : Painter.Brass, 6 * Iron.Scale);
             using (var f = Fonts.Make(Fonts.Gothic, 14 * Iron.Scale))
                 Painter.Write(g, Text, f, Enabled ? Painter.Parchment : Painter.Faded, Width / 2f, Height / 2f, true);
         }
@@ -1399,15 +1558,195 @@ namespace ClaudeMeter
 
     class ThemeForm : IronForm
     {
-        public ThemeForm(Action<Theme> pick) : base("Themes", 722, 480)
+        readonly Action<Theme> pick;
+        readonly List<IronButton> tabs = new List<IronButton>();
+        readonly List<ThemeCard> cards = new List<ThemeCard>();
+        readonly List<string> sets = new List<string>();
+
+        public ThemeForm(Action<Theme> pick) : base("Themes", 722, 526)
         {
-            for (int i = 0; i < Theme.All.Count; i++)
+            this.pick = pick;
+            foreach (Theme t in Theme.All) if (!sets.Contains(t.Set)) sets.Add(t.Set);
+            for (int i = 0; i < sets.Count; i++)
             {
-                var card = Put(new ThemeCard(Theme.All[i]), 30 + i % 2 * 334, 74 + i / 2 * 86, 328, 80);
-                card.Click += delegate { pick(card.Theme); Dress(); };
-                if (card.Theme == Theme.Now) ActiveControl = card;
+                string set = sets[i];
+                IronButton tab = Put(new IronButton(set), 30 + i * 222, 72, 218, 34);
+                tab.Click += delegate { Open(set); };
+                tabs.Add(tab);
             }
-            CancelButton = AcceptButton = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 582, 424, 110, 36);
+            CancelButton = AcceptButton = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 582, 470, 110, 36);
+            Open(Theme.Now.Set);
+        }
+
+        // Shows one page of themes.
+        void Open(string set)
+        {
+            foreach (ThemeCard old in cards) { Controls.Remove(old); old.Dispose(); }
+            cards.Clear();
+            for (int i = 0; i < sets.Count; i++) { tabs[i].Lit = sets[i] == set; tabs[i].Invalidate(); }
+            foreach (Theme t in Theme.All.FindAll(t => t.Set == set))
+            {
+                int i = cards.Count;
+                var card = Put(new ThemeCard(t), 30 + i % 2 * 334, 118 + i / 2 * 86, 328, 80);
+                card.Click += delegate { pick(card.Theme); Dress(); };
+                cards.Add(card);
+                if (t == Theme.Now) ActiveControl = card;
+            }
+        }
+    }
+
+    // A bar to drag, from 0 to 100.
+    class IronSlider : Control
+    {
+        int number;
+        public event EventHandler Moved;
+
+        public IronSlider(string name, int value)
+        {
+            SetStyle(ControlStyles.Selectable | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            Text = AccessibleName = name;
+            number = value;
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.Slider;
+        }
+
+        public int Value
+        {
+            get { return number; }
+            set
+            {
+                value = Math.Max(0, Math.Min(100, value));
+                if (value == number) return;
+                number = value;
+                Invalidate();
+                if (Moved != null) Moved(this, EventArgs.Empty);
+            }
+        }
+
+        float From { get { return 150 * Iron.Scale; } }
+        float To { get { return Width - 74 * Iron.Scale; } }
+
+        // Stops at every 5 percent.
+        void Follow(int x) { Value = (int)Math.Round((x - From) / (To - From) * 20) * 5; }
+
+        protected override void OnMouseDown(MouseEventArgs e) { Focus(); if (e.Button == MouseButtons.Left) Follow(e.X); base.OnMouseDown(e); }
+        protected override void OnMouseMove(MouseEventArgs e) { if (e.Button == MouseButtons.Left) Follow(e.X); base.OnMouseMove(e); }
+        protected override void OnMouseWheel(MouseEventArgs e) { Value += Math.Sign(e.Delta) * 5; }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(k); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Right || e.KeyCode == Keys.Up) Value += 5;
+            if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Down) Value -= 5;
+            if (e.KeyCode == Keys.Home) Value = 0;
+            if (e.KeyCode == Keys.End) Value = 100;
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            float s = Iron.Scale, mid = Height / 2f, at = From + (To - From) * number / 100f;
+            g.Clear(Iron.Metal);
+            Painter.Smooth(g);
+            using (var f = Fonts.Make(Fonts.Gothic, 14 * s)) Painter.Write(g, Text, f, Painter.Parchment, 0, mid, false);
+            Iron.Frame(g, new RectangleF(From - 4 * s, mid - 5 * s, To - From + 8 * s, 10 * s), Iron.Glass, Painter.Brass, 3 * s);
+            if (number > 0) using (var b = new SolidBrush(Painter.Good)) g.FillRectangle(b, From, mid - 2 * s, at - From, 4 * s);
+            if (Focused) using (var b = new SolidBrush(Color.FromArgb(70, Painter.Good))) g.FillEllipse(b, at - 14 * s, mid - 14 * s, 28 * s, 28 * s);
+            Painter.Rivet(g, at, mid, 9 * s);
+            using (var f = Fonts.Make(Fonts.Machine, 18 * s)) Painter.Write(g, number + "%", f, Painter.Good, Width - 30 * s, mid, true);
+        }
+    }
+
+    // The meter in front of something light and something dark, to judge the transparency by.
+    class ClearPreview : Control
+    {
+        public Bitmap Meter;
+        public byte Alpha = 255;
+
+        public ClearPreview() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            using (var sky = new LinearGradientBrush(new Rectangle(-1, -1, Width + 2, Height + 2), Color.FromArgb(236, 242, 250), Color.FromArgb(18, 44, 92), 0f)) g.FillRectangle(sky, ClientRectangle);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(Color.FromArgb(90, 40, 120, 200))) g.FillEllipse(b, Width * 0.12f, -Height * 0.3f, Width * 0.5f, Height * 1.8f);
+            if (Meter != null)
+                using (var look = new ImageAttributes())
+                {
+                    look.SetColorMatrix(new ColorMatrix { Matrix33 = Alpha / 255f });
+                    int x = Math.Max(Iron.Px(12), (Width - Meter.Width) / 2);
+                    g.DrawImage(Meter, new Rectangle(x, (Height - Meter.Height) / 2, Meter.Width, Meter.Height), 0, 0, Meter.Width, Meter.Height, GraphicsUnit.Pixel, look);
+                }
+            using (var pen = new Pen(Painter.Brass, 2 * Iron.Scale)) g.DrawRectangle(pen, 1, 1, Width - 2, Height - 2);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && Meter != null) Meter.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    class TransparencyForm : IronForm
+    {
+        readonly Settings settings;
+        readonly View view;
+        readonly ClearPreview preview = new ClearPreview();
+        int shown;
+
+        public static byte Whole(int clear) { return (byte)Math.Max(26, 255 - 255 * clear / 100); }
+
+        // changed: redraws the meter itself, which follows the sliders at once.
+        public TransparencyForm(Settings settings, View view, Action changed) : base("Transparency", 600, 400)
+        {
+            this.settings = settings;
+            this.view = view;
+            shown = settings.InTray ? 2 : settings.Compact ? 1 : 0;
+            var sliders = new[]
+            {
+                Put(new IronSlider("Full bar", settings.ClearBar), 34, 76, 532, 36),
+                Put(new IronSlider("Small bar", settings.ClearSmall), 34, 116, 532, 36),
+                Put(new IronSlider("Taskbar plate", settings.ClearStrip), 34, 156, 532, 36)
+            };
+            var solid = Put(new IronCheck("Keep the numbers solid", settings.SolidText), 34, 200, 400, 30);
+            Put(preview, 34, 242, 532, 90);
+            for (int i = 0; i < sliders.Length; i++)
+            {
+                int which = i;
+                EventHandler show = delegate
+                {
+                    settings.ClearBar = sliders[0].Value;
+                    settings.ClearSmall = sliders[1].Value;
+                    settings.ClearStrip = sliders[2].Value;
+                    shown = which;
+                    Draw();
+                    changed();
+                };
+                sliders[i].Moved += show;
+                sliders[i].GotFocus += delegate { if (shown != which) { shown = which; Draw(); } };
+            }
+            solid.CheckedChanged += delegate { settings.SolidText = solid.Checked; Draw(); changed(); };
+            CancelButton = AcceptButton = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 456, 346, 110, 36);
+            ActiveControl = sliders[shown];
+            Draw();
+        }
+
+        void Draw()
+        {
+            int clear = shown == 0 ? settings.ClearBar : shown == 1 ? settings.ClearSmall : settings.ClearStrip;
+            view.Clear = settings.SolidText ? clear / 100f : 0;
+            view.Compact = shown == 1;
+            Rectangle a, b;
+            Bitmap old = preview.Meter;
+            preview.Meter = shown == 2 ? Painter.DrawStrip(view, Iron.Scale, Iron.Px(44)) : Painter.Draw(view, Iron.Scale, out a, out b);
+            preview.Alpha = settings.SolidText ? (byte)255 : Whole(clear);
+            if (old != null) old.Dispose();
+            preview.Invalidate();
         }
     }
 
@@ -1437,6 +1776,7 @@ namespace ClaudeMeter
         int projectAt;
         float fade = 1;
         bool readingProjects;
+        readonly ChatWatch chats = new ChatWatch(); // used only while reading projects
 
         public MeterForm()
         {
@@ -1546,7 +1886,7 @@ namespace ClaudeMeter
                     Location = new Point(Math.Max(area.Left, x), area.Top);
                 }
                 if (!Visible) Show();
-                Native.Paint(Handle, bmp, Location);
+                Native.Paint(Handle, bmp, Location, Alpha());
             }
             if (!menu.Visible) Native.ToTop(Handle);
         }
@@ -1570,8 +1910,7 @@ namespace ClaudeMeter
                     lines.Add(l.Name + ": " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left")
                         + (l.ResetsAt.HasValue ? ", resets in " + Painter.Countdown(l.ResetsAt.Value, DateTime.UtcNow) : ""));
             for (int i = 0; i < projects.Count && i < 8; i++)
-                lines.Add(Painter.Short(projects[i].Name, 28) + ": " + projects[i].Percent + "% done"
-                    + (projects[i].Total > 0 ? ", " + projects[i].Done + " of " + projects[i].Total + " steps" : ""));
+                lines.Add(Painter.Short(projects[i].Name, 28) + ": " + projects[i].Phrase);
             int minutes = (int)(DateTime.UtcNow - readAt).TotalMinutes;
             lines.Add(minutes < 1 ? "Updated just now" : "Updated " + minutes + " min ago");
             details.Say("Claude usage", lines.ToArray(), 0, Bounds);
@@ -1605,10 +1944,20 @@ namespace ClaudeMeter
         {
             if (readingProjects) return;
             readingProjects = true;
+            bool moved = settings.ProjectsMoved, track = settings.TrackChats;
+            settings.ProjectsMoved = true;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<Project> all = null;
-                try { all = Project.Load(Project.Dir); } catch (Exception) { }
+                try
+                {
+                    if (!moved) Project.Collect(Project.OldDir, Project.Dir);
+                    Project.Collect(Project.Inbox, Project.Dir);
+                    Project.ClearFinished(Project.Dir, DateTime.UtcNow);
+                    all = Project.Load(Project.Dir);
+                    if (track) all.AddRange(chats.Read(Settings.Dir, DateTime.UtcNow));
+                }
+                catch (Exception) { }
                 try { BeginInvoke((Action)delegate { readingProjects = false; if (all != null) ShowProjects(all); }); }
                 catch (InvalidOperationException) { } // closed meanwhile
             });
@@ -1617,7 +1966,7 @@ namespace ClaudeMeter
         void ShowProjects(List<Project> all)
         {
             string current = projects.Count == 0 ? null : projects[projectAt % projects.Count].Name;
-            projects = all.FindAll(p => !settings.HiddenProjects.Contains(p.Name));
+            projects = all.FindAll(p => p.State != null || !settings.HiddenProjects.Contains(p.Name));
             projectAt = Math.Max(0, projects.FindIndex(p => p.Name == current));
             if (turn.Interval != settings.RotateSeconds * 1000) turn.Interval = settings.RotateSeconds * 1000;
             if (turn.Enabled != projects.Count > 1) turn.Enabled = projects.Count > 1;
@@ -1747,13 +2096,18 @@ namespace ClaudeMeter
             using (var bmp = Painter.Draw(CurrentView(), scale, out seal, out close))
             {
                 if (!down) Location = Place(bmp.Size);
-                Native.Paint(Handle, bmp, Location);
+                Native.Paint(Handle, bmp, Location, Alpha());
             }
         }
 
+        int ClearNow { get { return settings.InTray ? settings.ClearStrip : settings.Compact ? settings.ClearSmall : settings.ClearBar; } }
+
+        // The whole meter fades when the numbers may fade too, but never so far that it can't be found again.
+        byte Alpha() { return settings.SolidText ? (byte)255 : TransparencyForm.Whole(ClearNow); }
+
         View CurrentView()
         {
-            return new View { State = state, Report = report, Stale = IsStale(), ShowUsed = settings.ShowUsed, Compact = settings.Compact,
+            return new View { Clear = settings.SolidText ? ClearNow / 100f : 0, State = state, Report = report, Stale = IsStale(), ShowUsed = settings.ShowUsed, Compact = settings.Compact,
                 Projects = projects, ProjectAt = projectAt, Fade = fade };
         }
 
@@ -1846,12 +2200,13 @@ namespace ClaudeMeter
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
             Add("Themes...", false, delegate { using (var f = new ThemeForm(PickTheme)) f.ShowDialog(); });
+            Add("Transparency...", false, delegate { using (var f = new TransparencyForm(settings, CurrentView(), DrawMeter)) f.ShowDialog(); });
             Add("Show percent used instead of left", settings.ShowUsed, delegate { settings.ShowUsed = !settings.ShowUsed; });
             Add("Small size", settings.Compact, delegate { settings.Compact = !settings.Compact; });
             Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.InTray || settings.OnTop; });
             Add("Start with Windows", StartsWithWindows(), delegate { SetStartWithWindows(!StartsWithWindows()); });
             menu.Items.Add(new ToolStripSeparator());
-            Add("Projects...", false, delegate
+            Add("Projects and chats...", false, delegate
             {
                 using (var f = new ProjectForm(settings, Project.Dir)) f.ShowDialog();
                 ReadProjects();
@@ -2027,6 +2382,16 @@ namespace ClaudeMeter
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, int flags);
 
         // Keeps the size and place, and doesn't take the keyboard.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct FileJob { public IntPtr Window; public int Do; public string From, To; public short Flags; public bool Stopped; public IntPtr Names; public string Title; }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref FileJob job);
+
+        public static void Recycle(string file)
+        {
+            var job = new FileJob { Do = 3 /* delete */, From = file + "\0", Flags = 0x40 | 0x10 | 0x4 | 0x400 /* can be undone, and asks and shows nothing */ };
+            SHFileOperation(ref job);
+        }
+
         public static void ToTop(IntPtr h) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10); }
 
         // The main taskbar, and the part of it that holds the icons and the clock.
@@ -2060,7 +2425,7 @@ namespace ClaudeMeter
         }
 
         // Shows a picture with soft edges as the whole window.
-        public static void Paint(IntPtr window, Bitmap bmp, Point at)
+        public static void Paint(IntPtr window, Bitmap bmp, Point at, byte alpha = 255)
         {
             IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen);
             IntPtr image = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, image);
@@ -2069,7 +2434,7 @@ namespace ClaudeMeter
                 var pos = new P { X = at.X, Y = at.Y };
                 var size = new P { X = bmp.Width, Y = bmp.Height };
                 var from = new P();
-                var blend = new Blend { Alpha = 255, Format = 1 };
+                var blend = new Blend { Alpha = alpha, Format = 1 };
                 UpdateLayeredWindow(window, screen, ref pos, ref size, mem, ref from, 0, ref blend, 2);
             }
             finally

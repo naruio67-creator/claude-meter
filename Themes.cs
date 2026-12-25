@@ -7,14 +7,24 @@ using System.Drawing.Drawing2D;
 namespace ClaudeMeter
 {
     enum Corner { Cut, Round, Scoop, Ogee, Step, Hewn, Armour }
-    enum Emblem { Skull, Omega, BloodDrop, WingedSword, Wolf, Machine, Lily, GasMask }
-    enum Rim { Cog, Laurel, Gems, Points, Fangs, HeavyCog, Halo, Bolts }
-    enum Finish { Plain, Fluted, Drips, Scales, Knotwork, Circuits, Lattice, Camouflage }
-    enum Token { Wax, Fang, Cog, DogTags }
+    enum Emblem { Skull, Omega, BloodDrop, WingedSword, Wolf, Machine, Lily, GasMask,
+        Fist, Cross, Drake, Eagle, Ankh, Ork, EightPoints,
+        Leaf, StarOrb, StrawHat, CrossedWings, FoxMask, Eye, HornedHelm }
+    enum Rim { Cog, Laurel, Gems, Points, Fangs, HeavyCog, Halo, Bolts,
+        Bastion, Chain, Flames, Sunburst, Glyphs, Scrap, Arrows,
+        Blades, Aura, ShipWheel, Bricks, SwordGuard, Beads, Segments }
+    enum Finish { Plain, Fluted, Drips, Scales, Knotwork, Circuits, Lattice, Camouflage,
+        Hazard, Crosses, Embers, Filigree, Runes, Dags, Cracks,
+        Swirls, Lightning, Waves, Wall, Checks, Smoke, Hexes }
+    enum Token { Wax, Fang, Cog, DogTags,
+        Hammer, Plume, Scarab, Tusks, Pendant,
+        Kunai, Orb, Anchor, Key, Earring, Talisman, Plug }
 
-    class Theme
+    partial class Theme
     {
         public string Name, About;
+        public string Set = "Imperium";         // its page in the theme window
+        public bool Modern;                     // plain lettering instead of carved capitals
         public Corner Corner;
         public Emblem Emblem;
         public Rim Rim;
@@ -114,7 +124,14 @@ namespace ClaudeMeter
             }
         };
 
-        public static Theme Now = All[0];
+        static Theme()
+        {
+            All.AddRange(MoreWarhammer());
+            All.AddRange(Anime());
+            Now = All[0];
+        }
+
+        public static Theme Now;
 
         public static Theme Named(string name)
         {
@@ -133,7 +150,7 @@ namespace ClaudeMeter
     }
 
     // The shapes that make the themes more than colours.
-    static class Forge
+    static partial class Forge
     {
         static readonly Color Bone = Color.FromArgb(255, 250, 238, 208), BoneDark = Color.FromArgb(255, 158, 132, 92);
 
@@ -321,6 +338,7 @@ namespace ClaudeMeter
                             g.DrawLine(scratch, x, y, x + 3 + dice.Next(7), y - 1 - dice.Next(3));
                         }
                     break;
+                default: MoreFinishes(g, r, dice); break;
             }
             g.Restore(state);
         }
@@ -423,6 +441,7 @@ namespace ClaudeMeter
                             using (var b = new SolidBrush(t.TrimLight)) g.FillEllipse(b, at.X - k * 0.7f, at.Y - k * 0.9f, k * 1.2f, k * 1.2f);
                         }
                         break;
+                    default: MoreRims(g, cx, cy, r, metal, line); break;
                 }
             }
         }
@@ -466,7 +485,8 @@ namespace ClaudeMeter
                 case Emblem.Machine: Machine(g, cx, cy, u); break;
                 case Emblem.Lily: Lily(g, cx, cy, u); break;
                 case Emblem.GasMask: GasMask(g, cx, cy, u); break;
-                default: Painter.Skull(g, cx, cy, u); break;
+                case Emblem.Skull: Painter.Skull(g, cx, cy, u); break;
+                default: MoreEmblems(g, cx, cy, u); break;
             }
         }
 
@@ -757,7 +777,8 @@ namespace ClaudeMeter
                     }
                     Boss(g, cx, cy, 11, t.TrimLight, t.TrimDark, Color.FromArgb(255, 34, 38, 24));
                     break;
-                default: Painter.PuritySeal(g, cx, cy); break;
+                case Token.Wax: Painter.PuritySeal(g, cx, cy); break;
+                default: MoreTokens(g, cx, cy); break;
             }
         }
 

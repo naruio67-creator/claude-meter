@@ -21,22 +21,24 @@ function Right { [U]::mouse_event(8, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; 
 Write-Host "screen $b"
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 Get-Process SystemPropertiesPerformance, SystemSettingsAdminFlows -ErrorAction SilentlyContinue | Stop-Process
+$docs = [Environment]::GetFolderPath("MyDocuments")
+New-Item -ItemType Directory -Force "$docs\Claude Projects", "$docs\Claude Meter\Projects" | Out-Null
+[IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n")
+'[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"busy"}]' | Set-Content "$bin\chats.json"
 $p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 13
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
 $c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms.SendKeys]
 $size = New-Object System.Drawing.Size 745, 520
 $wx = [int](($b.Width - 722) / 2); $wy = [int](($b.Height - 48 - 480) / 2)
-$docs = [Environment]::GetFolderPath("MyDocuments")
-$r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
-To $cx $cy; Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2
-$keys::SendWait("Kitchen job"); $keys::SendWait("{ENTER}"); Start-Sleep 1; $keys::SendWait("Kitchen job"); $keys::SendWait("{ENTER}"); Start-Sleep 1
-[IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n"); $keys::SendWait("Website"); $keys::SendWait("{ENTER}"); Start-Sleep 1
-$c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 0, 0, $size)
-$keys::SendWait("{ESC}"); Start-Sleep 2; $script:n = 1
-$r = Win; $cx = [int](($r.L + $r.Ri) / 2); To 300 200; Shot one; Start-Sleep 8; Shot two; Start-Sleep 8; Shot three
+$r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2); $script:n = 0
+To 300 200; Shot one; Start-Sleep 8; Shot two
+[IO.File]::WriteAllText("$docs\Claude Meter\Projects\Kitchen job.md", "- [x] a`n- [ ] b`n")
+'[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"waiting"}]' | Set-Content "$bin\chats.json"
+Start-Sleep 62
 To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
-Click; Start-Sleep 1; To 300 200; Win | Out-Null; Shot bar; Start-Sleep 8; Win | Out-Null; Shot bar2
-Get-ChildItem "$docs\Claude Projects" | % { "ok: $($_.Name)" }
+Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 750, 525, $size); $script:n = 4
+$keys::SendWait("{ESC}"); Start-Sleep 1; To $cx $cy; Click; Start-Sleep 1; To 300 200; Shot bar; Start-Sleep 8; Shot bar2; Start-Sleep 8; Shot bar3
+Get-ChildItem "$cfg\Projects" | % { "ok: kept $($_.Name)" }; "ok: old folder there: $(Test-Path "$docs\Claude Projects"), inbox there: $(Test-Path "$docs\Claude Meter\Projects")"
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
