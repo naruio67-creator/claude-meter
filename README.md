@@ -1,6 +1,6 @@
 # Claude Meter
 
-A small gothic bar for Windows 10 and 11 that shows how much of your Claude plan is left.
+A small themed bar for Windows 10 and 11 that shows how much of your Claude plan is left.
 
 ![The bar, with sample numbers](picture.png)
 
@@ -19,15 +19,17 @@ You need a paid Claude plan.
 ## Use
 
 - Drag the bar to move it. Click it to switch between full and small.
-- Click the purity seal, or right-click, for settings: themes, alerts, percent used or left, start with Windows, updates.
+- Click the charm hanging from the bar (a purity seal in most themes), or right-click, for settings: themes, transparency, alerts, percent used or left, start with Windows, updates.
 - The ×, or **Shrink to tray** in the right-click menu, turns the bar into a small plate on your taskbar with your session and weekly numbers. Point at it for the reset times, drag it sideways to move it, click it to open the full bar.
 - It refreshes by itself every 2 minutes. Choose 1, 2, 5 or 15 under **Refresh by itself**.
 
 ## Themes
 
-Right-click and choose **Themes...** Each one has its own dial, emblem, plate pattern and colours, and the change shows at once.
+Right-click and choose **Themes...** There are 22, on three pages. Each one has its own dial, emblem, plate pattern and colours, and the change shows at once.
 
-![All eight themes, with sample numbers](themes.png)
+### Imperium
+
+![The eight Imperium themes, with sample numbers](themes.png)
 
 | Theme | Look |
 | --- | --- |
@@ -40,7 +42,43 @@ Right-click and choose **Themes...** Each one has its own dial, emblem, plate pa
 | Adepta Sororitas | Black lacquer, ivory and roses |
 | Astra Militarum | Olive drab, steel and lasguns |
 
-All the artwork is original and drawn in code (`Themes.cs`).
+### More 40K
+
+![Seven more Warhammer 40,000 themes, with sample numbers](themes-40k.png)
+
+| Theme | Look |
+| --- | --- |
+| Imperial Fists | Yellow plate and siege walls |
+| Black Templars | Black plate, white crosses, chains |
+| Salamanders | Drake scales and forge fire |
+| Adeptus Custodes | Auramite gold and crimson plumes |
+| Necrons | Living metal and gauss light |
+| Orks | Scrap, dags and red paint |
+| Chaos | Black iron cracked by the warp |
+
+### Anime
+
+![Seven anime themes, with sample numbers](themes-anime.png)
+
+| Theme | Look |
+| --- | --- |
+| Hidden Leaf | Naruto: orange, steel and wind |
+| Super Saiyan | Dragon Ball: golden aura, star orb |
+| Straw Hat | One Piece: open sea and a grin |
+| Survey Corps | Attack on Titan: walls and wings |
+| Demon Slayer | Checked haori and a fox mask |
+| Cursed Energy | Jujutsu Kaisen: ink and a blue eye |
+| Unit-01 | Evangelion: violet armour, neon green |
+
+All the artwork is drawn in code for this app (`Themes.cs`, `ThemesWarhammer.cs` and `ThemesAnime.cs`). None of it is copied from a game or a show.
+
+## Transparency
+
+Right-click and choose **Transparency...** The full bar, the small bar and the taskbar plate each have their own slider, and the meter follows as you drag.
+
+![The small bar and the taskbar plate at 0, 50 and 100 percent](transparency.png)
+
+With **Keep the numbers solid** ticked, only the plate fades and the numbers stay easy to read, even at 100%. Untick it to fade everything together.
 
 ## Projects
 
@@ -70,4 +108,4 @@ On the [new release page](https://github.com/naruio67-creator/claude-meter/relea
 
 ## Credits
 
-Fonts: Cinzel and Share Tech Mono, both under the SIL Open Font License (see `fonts`). An unofficial fan project, not affiliated with Anthropic or Games Workshop. Warhammer 40,000 and its faction names belong to Games Workshop.
+Fonts: Cinzel, Share Tech Mono and Chakra Petch, all under the SIL Open Font License (see `fonts`). An unofficial fan project, not affiliated with Anthropic or Games Workshop. Warhammer 40,000 and its faction names belong to Games Workshop. The anime themes are fan tributes, and the shows and their names belong to their owners.
