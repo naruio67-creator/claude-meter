@@ -3,6 +3,10 @@ class T{
  static string J(string pct,string sev){return "{\"type\":\"system\"}\n{\"type\":\"assistant\",\"usage_report\":{\"session\":{},\"rate_limits\":{\"limits\":[{\"kind\":\"session\",\"group\":\"session\",\"percent\":34,\"resets_at\":\"2027-01-01T02:00:30.123456+00:00\",\"severity\":\"normal\",\"is_active\":false},{\"kind\":\"weekly_all\",\"group\":\"weekly\",\"percent\":"+pct+",\"resets_at\":\"2027-01-04T05:00:00Z\",\"severity\":\""+sev+"\",\"is_active\":true},{\"kind\":\"weekly_scoped\",\"group\":\"weekly\",\"percent\":2,\"resets_at\":null,\"scope\":{\"model\":{\"display_name\":\"Fable\"}},\"severity\":\"normal\"}],\"extra_usage\":{\"is_enabled\":true,\"monthly_limit\":5000,\"used_credits\":1240,\"utilization\":24.8,\"currency\":\"USD\"}}}}\n";}
  static int bad;static void Eq(object a,object b,string n){if(!Equals(a,b)){bad++;Console.WriteLine("FAIL "+n+": "+a+" != "+b);}}
  static void Main(string[] a){
+  if(a[0]=="swap"){ // replaces this very program with the file a[1], the way an update does
+   try{Updater.Install(new Updater.Release{Url=new Uri(a[1]).AbsoluteUri,Sha256=new string('0',64)});Environment.Exit(2);}catch(IOException){}
+   if(File.Exists(System.Windows.Forms.Application.ExecutablePath+".new"))Environment.Exit(3);
+   Updater.Install(new Updater.Release{Url=new Uri(a[1]).AbsoluteUri,Sha256=a[2]});Environment.Exit(0);}
   var now=new DateTime(2027,1,1,0,0,0,DateTimeKind.Utc);Rectangle x,y;
   var r=UsageReader.Parse(J("60.2","warning"));
   Eq(r.Limits.Count,3,"rows");Eq(r.Limits[0].Name,"Session","n");Eq(r.Limits[2].Name,"Fable","n2");
@@ -28,4 +32,5 @@ class T{
   d("5stale",new View{State=State.Failed,Report=UsageReader.Parse(J("91","critical")),Stale=true,ShowUsed=true},1.5f);
   d("6crit",new View{State=State.Ready,Report=UsageReader.Parse(J("91","critical"))},1);
   foreach(int z in new[]{16,24,32,48,64,256})Painter.IconImage(z,0.75).Save(Path.Combine(a[0],"icon"+z+".png"),ImageFormat.Png);
+  foreach(int z in new[]{16,20,24,32})foreach(double u in new[]{0.0,24,61,93,100})Painter.NumberImage(z,new Limit{Kind="weekly_all",Used=u},false,false).Save(Path.Combine(a[0],"tray"+z+"_"+u+".png"),ImageFormat.Png);
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}

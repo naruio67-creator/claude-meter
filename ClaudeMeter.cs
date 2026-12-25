@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.1.0")]
+[assembly: AssemblyVersion("0.0.2.0")]
 
 namespace ClaudeMeter
 {
@@ -273,7 +273,8 @@ namespace ClaudeMeter
         public bool ShowUsed;
         public bool Compact;
         public bool OnTop = true;
-        public bool ToldAboutTray;
+        public bool InTray;
+        public bool TrayHintShown;
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -740,6 +741,43 @@ namespace ClaudeMeter
             }
         }
 
+        // The week's number, as large as a tray icon allows.
+        public static Bitmap NumberImage(int size, Limit week, bool used, bool stale)
+        {
+            Color c = stale ? Asleep : ColorFor(week);
+            var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bmp))
+            using (var plate = Chamfer(new RectangleF(0, 0, size, size), size * 0.16f))
+            using (var back = new SolidBrush(Color.FromArgb(255, 16, 14, 15)))
+            using (var digits = new GraphicsPath())
+            using (var ink = new SolidBrush(c))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.FillPath(back, plate);
+                FontStyle style = Fonts.Machine.IsStyleAvailable(FontStyle.Regular) ? FontStyle.Regular : FontStyle.Bold;
+                digits.AddString(Percent(week, used).TrimEnd('%'), Fonts.Machine, (int)style, 100, PointF.Empty, StringFormat.GenericTypographic);
+                RectangleF from = digits.GetBounds();
+                float width = size * 0.86f, height = size * 0.68f;
+                float sx = width / from.Width, sy = height / from.Height;
+                sx = Math.Min(sx, sy * 1.15f); // keeps one digit from becoming a block
+                using (var m = new Matrix())
+                {
+                    m.Translate(size / 2f, size * 0.45f);
+                    m.Scale(sx, sy);
+                    m.Translate(-(from.X + from.Width / 2), -(from.Y + from.Height / 2));
+                    digits.Transform(m);
+                }
+                g.FillPath(ink, digits);
+                if (size >= 24) using (var thick = new Pen(c, size * 0.035f)) g.DrawPath(thick, digits);
+                // A bar along the bottom, as long as what the number says.
+                float share = (float)(used ? week.Used : 100 - week.Used) / 100, y = size * 0.87f;
+                using (var track = new SolidBrush(BrassDark)) g.FillRectangle(track, size * 0.1f, y, size * 0.8f, size * 0.09f);
+                g.FillRectangle(ink, size * 0.1f, y, size * 0.8f * share, size * 0.09f);
+            }
+            return bmp;
+        }
+
         public static Bitmap IconImage(int size, double left)
         {
             var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
@@ -915,7 +953,7 @@ namespace ClaudeMeter
             tray.Text = "Claude Meter";
             tray.MouseClick += delegate(object s, MouseEventArgs e)
             {
-                if (e.Button == MouseButtons.Left) { if (Visible) Hide(); else ShowBar(); }
+                if (e.Button == MouseButtons.Left) { if (Visible) HideBar(); else ShowBar(); }
             };
             timer.Interval = 20000;
             timer.Tick += delegate { Tick(); };
@@ -935,6 +973,7 @@ namespace ClaudeMeter
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            if (settings.InTray) Hide(); // nothing has been painted yet, so the bar doesn't flash
             Redraw();
             tray.Visible = true;
             timer.Start();
@@ -950,15 +989,24 @@ namespace ClaudeMeter
             base.OnFormClosing(e);
         }
 
-        void ShowBar() { Show(); Redraw(); }
+        void ShowBar()
+        {
+            settings.InTray = false;
+            settings.Save();
+            Show();
+            Redraw();
+        }
 
         void HideBar()
         {
+            settings.InTray = true;
             Hide();
-            if (settings.ToldAboutTray) return;
-            settings.ToldAboutTray = true;
+            UpdateTray();
+            if (!settings.TrayHintShown)
+                tray.ShowBalloonTip(10000, "Claude Meter is in the tray",
+                    "The number is your week. If you can't see it, click the ^ near the clock and drag it out onto the taskbar.", ToolTipIcon.None);
+            settings.TrayHintShown = true;
             settings.Save();
-            tray.ShowBalloonTip(5000, "Claude Meter is still running", "Click its icon near the clock to bring it back.", ToolTipIcon.None);
         }
 
         void Tick()
@@ -1088,7 +1136,7 @@ namespace ClaudeMeter
             {
                 State = state,
                 Report = report,
-                Stale = DateTime.UtcNow - readAt > TimeSpan.FromMinutes(StaleMinutes),
+                Stale = IsStale(),
                 ShowUsed = settings.ShowUsed,
                 Compact = settings.Compact
             };
@@ -1116,14 +1164,23 @@ namespace ClaudeMeter
             return new Point(x, y);
         }
 
+        bool IsStale() { return DateTime.UtcNow - readAt > TimeSpan.FromMinutes(StaleMinutes); }
+
         void UpdateTray()
         {
             Limit week = Weekly();
             double left = week == null ? -1 : 1 - week.Used / 100;
-            string text = "Claude Meter";
-            if (week != null) text = "Claude: " + Painter.Percent(week, settings.ShowUsed) + " of the week " + (settings.ShowUsed ? "used" : "left");
-            tray.Text = text;
-            using (var bmp = Painter.IconImage(32, left))
+            var lines = new List<string>();
+            if (report != null)
+                foreach (Limit l in report.Limits)
+                    if ((l.Kind == "session" || l.Kind == "weekly_all") && !l.Expired(DateTime.UtcNow))
+                        lines.Add(l.Name + " " + Painter.Percent(l, settings.ShowUsed) + (settings.ShowUsed ? " used" : " left")
+                            + (l.ResetsAt.HasValue ? ", " + Painter.Countdown(l.ResetsAt.Value, DateTime.UtcNow) : ""));
+            string text = lines.Count == 0 ? "Claude Meter" : string.Join("\n", lines.ToArray());
+            tray.Text = text.Length > 63 ? text.Substring(0, 63) : text; // Windows allows no more
+            int size = SystemInformation.SmallIconSize.Width;
+            using (var bmp = settings.InTray && week != null
+                ? Painter.NumberImage(size, week, settings.ShowUsed, IsStale()) : Painter.IconImage(size, left))
             {
                 IntPtr handle = bmp.GetHicon();
                 Icon old = tray.Icon;
@@ -1160,6 +1217,7 @@ namespace ClaudeMeter
             if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
 
             if (update != null) Add("Update to " + update.Version, false, delegate { InstallUpdate(); });
+            Add(Visible ? "Shrink to tray" : "Show the bar", false, delegate { if (Visible) HideBar(); else ShowBar(); });
             Add("Refresh now", false, delegate { BeginRead(); });
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
@@ -1174,7 +1232,6 @@ namespace ClaudeMeter
             Add("Check for updates (" + Updater.Current.ToString(3) + ")", false, delegate { CheckForUpdate(true); });
             Add("Look for updates by itself", settings.CheckUpdates, delegate { settings.CheckUpdates = !settings.CheckUpdates; });
             menu.Items.Add(new ToolStripSeparator());
-            Add(Visible ? "Hide" : "Show", false, delegate { if (Visible) HideBar(); else ShowBar(); });
             Add("Quit", false, delegate { quitting = true; Close(); });
         }
 

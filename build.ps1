@@ -1,5 +1,5 @@
 # Builds ClaudeMeter.exe with the C# compiler from Visual Studio, for the .NET Framework 4.8 in Windows 10 and 11.
-param([string]$Version = "0.0.1")
+param([string]$Version = "0.0.2")
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath

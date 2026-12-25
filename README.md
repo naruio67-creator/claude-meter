@@ -18,7 +18,7 @@ You need a paid Claude plan.
 
 - Drag the bar to move it. Click it to switch between full and small.
 - Click the purity seal, or right-click, for settings: alerts, percent used or left, start with Windows, updates.
-- The × hides the bar. Its icon near the clock brings it back.
+- The ×, or **Shrink to tray** in the right-click menu, turns the bar into a small icon near the clock that shows your weekly number. Point at it for the session too, click it to bring the bar back. If you can't see it, click the ^ near the clock and drag it onto the taskbar.
 
 ## Alerts
 
