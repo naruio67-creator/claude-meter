@@ -42,6 +42,18 @@ Right-click and choose **Themes...** Each one has its own dial, emblem, plate pa
 
 All the artwork is original and drawn in code (`Themes.cs`).
 
+## Projects
+
+The meter can also show how far along your projects are. With more than one, they take turns in the same spot, so the bar stays small.
+
+![Three projects taking turns, with sample numbers](projects.png)
+
+Right-click and choose **Projects...** to add a project, set its progress, hide it, or change how long each one is shown.
+
+Each project is a small file in **Documents\Claude Projects**, so Claude can keep it up to date for you. Ask it, for example: "Keep a checklist for this project in Documents\Claude Projects\Website.md and tick off each step as you finish it." The progress is the share of ticked steps, and the meter picks up changes within about 20 seconds. A file without a checklist can say `Progress: 40%` instead.
+
+The meter cannot read progress from claude.ai by itself, because Anthropic offers no documented way for an app to do that.
+
 ## Alerts
 
 Choose **Alerts...** to set two warning points each for the 5-hour session limit and the weekly limit. Claude has no daily limit to warn about.
