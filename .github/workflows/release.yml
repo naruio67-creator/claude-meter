@@ -3,7 +3,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [windows-check]
     tags: ["v*.*.*"]
   pull_request:
 permissions:
@@ -27,16 +27,26 @@ jobs:
       - name: Check installing and running
         shell: pwsh
         run: ./check-install.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ClaudeMeter
-          path: |
-            out/*.exe
-            !out/tests.exe
-            out/pictures
-      - name: Publish
-        if: github.ref_type == 'tag'
+      - name: Try the real Claude Code and show pictures
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME out/ClaudeMeterSetup.exe out/ClaudeMeter.exe --title "Claude Meter $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          $c = "$env:USERPROFILE\.local\bin\claude.exe"
+          Write-Host "exists: $(Test-Path $c)"
+          & $c --version
+          $null | & $c -p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode | % { "OUT " + $_.Substring(0, [Math]::Min(200, $_.Length)) }
+          & $c auth status --json
+          $p = Start-Process out\ClaudeMeter.exe -PassThru
+          Start-Sleep 20
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $o = New-Object System.Drawing.Bitmap 1000, 420
+          $g = [System.Drawing.Graphics]::FromImage($o)
+          $g.Clear([System.Drawing.Color]::SlateGray)
+          $y = 0
+          foreach ($n in "2full", "3small", "5stale", "1full") { $i = [System.Drawing.Image]::FromFile("$PWD\out\pictures\$n.png"); $k = [Math]::Min(1, 1000 / $i.Width); $g.DrawImage($i, 0, $y, [int]($i.Width * $k), [int]($i.Height * $k)); $y += [int]($i.Height * $k) + 4 }
+          $g.CopyFromScreen($b.Right - 500, $b.Bottom - 120, 500, 300, (New-Object System.Drawing.Size 500, 120))
+          $m = New-Object System.IO.MemoryStream
+          $o.Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+          $t = [Convert]::ToBase64String($m.ToArray())
+          for ($j = 0; $j -lt $t.Length; $j += 4000) { "PIC " + $t.Substring($j, [Math]::Min(4000, $t.Length - $j)) }
