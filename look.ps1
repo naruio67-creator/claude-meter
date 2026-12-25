@@ -26,19 +26,14 @@ New-Item -ItemType Directory -Force "$docs\Claude Projects", "$docs\Claude Meter
 [IO.File]::WriteAllText("$docs\Claude Projects\Claude Meter.md", "- [x] a`n- [x] b`n- [ ] c`n")
 '[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"busy"}]' | Set-Content "$bin\chats.json"
 $p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 13
-$r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
-$c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms.SendKeys]
-$size = New-Object System.Drawing.Size 745, 520
-$wx = [int](($b.Width - 722) / 2); $wy = [int](($b.Height - 48 - 480) / 2)
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2); $script:n = 0
-To 300 200; Shot one; Start-Sleep 9; Shot two
-[IO.File]::WriteAllText("$docs\Claude Meter\Projects\Kitchen job.md", "- [x] a`n- [ ] b`n")
-'[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"waiting"}]' | Set-Content "$bin\chats.json"
-Start-Sleep 75
-To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
-Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 750, 525, $size); $script:n = 4
-$keys::SendWait("{ESC}"); Start-Sleep 1; To $cx $cy; Click; Start-Sleep 1; To 300 200; Shot bar; Start-Sleep 8; Shot bar2; Start-Sleep 8; Shot bar3
-Get-ChildItem "$cfg\Projects" | % { "ok: kept $($_.Name)" }; "ok: old folder there: $(Test-Path "$docs\Claude Projects"), inbox there: $(Test-Path "$docs\Claude Meter\Projects")"
+To $cx $cy; Click; Start-Sleep 1; $r = Win; $y = [int](($r.T + $r.B) / 2) - 4; $x = $r.Ri - 300
+To $x $y; [U]::mouse_event(2, 0, 0, 0, 0); To ($x - 20) ($y - 150); To ($x - 40) ($y - 200); [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; $r = Win; Shot moved
+$y = $y - 200; $x = $x - 40
+To $x $y; [U]::mouse_event(2, 0, 0, 0, 0); foreach ($d in 50, 100, 150, 200) { To $x ($y + $d) }; To ($x + 10) ($b.Bottom - 20); Start-Sleep -Milliseconds 600; Shot over
+[U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; To 300 200; Start-Sleep 1; Win | Out-Null; Shot dropped
+$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; To 300 200; Win | Out-Null; Shot again
+$r = Win; To ($r.Ri - 300) ([int](($r.T + $r.B) / 2) - 4); Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 0, 1050, $size)
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"

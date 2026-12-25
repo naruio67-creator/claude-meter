@@ -25,6 +25,19 @@ namespace ClaudeMeter
         public static readonly string Inbox = System.IO.Path.Combine(Documents, "Claude Meter", "Projects");
         public static readonly string OldDir = System.IO.Path.Combine(Documents, "Claude Projects"); // used by 0.0.5
 
+        // What to tell a chat, so that it keeps its progress on the meter.
+        public static string Message
+        {
+            get
+            {
+                return "Please show your progress on my Claude Meter. Keep a checklist of every step of this work in a file on my PC, in this folder:\r\n" + Inbox
+                    + "\r\nName the file after this chat, for example \"Website.md\". Write one step per line, as \"- [ ] step\", or \"- [x] step\" once it is done. "
+                    + "Save the whole list there again each time a step is finished, including the last one. "
+                    + "The meter takes the file away as soon as it has read it, so a missing file is normal: just save it again. "
+                    + "If you can't save files on my PC, tell me what to connect.";
+            }
+        }
+
         // What the meter shows for it.
         public string Reading { get { return State ?? Percent + "%"; } }
         public string Phrase
@@ -204,13 +217,15 @@ namespace ClaudeMeter
         const int Rows = 8;
         readonly Settings settings;
         readonly string dir;
+        readonly int atWork;
         readonly List<Action> apply = new List<Action>();
         string note = "";
 
-        public ProjectForm(Settings settings, string dir) : base("Projects and chats", 520, 400)
+        public ProjectForm(Settings settings, string dir, int atWork) : base("Projects and chats", 520, 400)
         {
             this.settings = settings;
             this.dir = dir;
+            this.atWork = atWork;
             Build();
             FormClosing += delegate { Apply(); };
         }
@@ -263,13 +278,21 @@ namespace ClaudeMeter
             apply.Add(delegate { settings.RotateSeconds = seconds.Value; });
             var chats = Put(new IronCheck("Show Claude Code chats at work on this PC", settings.TrackChats), 34, y + 94, 452, 32);
             apply.Add(delegate { settings.TrackChats = chats.Checked; });
-            string more = projects.Count > Rows ? (projects.Count - Rows) + " more in the folder." : "";
-            Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 132, 452, 40);
+            string more = projects.Count > Rows ? (projects.Count - Rows) + " more in the folder. " : "";
+            if (settings.TrackChats && atWork == 0) more += "No Claude Code chat is at work on this PC now. For any other chat, click Copy message and paste it there.";
+            var say = Put(new IronLabel { Text = note.Length > 0 ? note : more, Ink = Painter.Good }, 34, y + 132, 452, 40);
             var open = Put(new IronButton("Open folder"), 34, y + 174, 140, 36);
             open.Click += delegate
             {
                 try { Directory.CreateDirectory(dir); Process.Start(dir); }
                 catch (Exception) { }
+            };
+            var copy = Put(new IronButton("Copy message"), 184, y + 174, 150, 36);
+            copy.Click += delegate
+            {
+                try { Clipboard.SetText(Project.Message); say.Text = "Copied. Paste it into a Claude chat that can reach this PC."; }
+                catch (Exception) { say.Text = "Couldn't copy. Try again."; }
+                say.Invalidate();
             };
             var done = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 382, y + 174, 104, 36);
             CancelButton = done;

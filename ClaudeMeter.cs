@@ -2208,7 +2208,7 @@ namespace ClaudeMeter
             menu.Items.Add(new ToolStripSeparator());
             Add("Projects and chats...", false, delegate
             {
-                using (var f = new ProjectForm(settings, Project.Dir)) f.ShowDialog();
+                using (var f = new ProjectForm(settings, Project.Dir, projects.FindAll(p => p.State != null).Count)) f.ShowDialog();
                 ReadProjects();
             });
             Add("Alerts...", false, delegate { using (var f = new AlertForm(settings, TestAlert)) f.ShowDialog(); if (report != null) CheckAlerts(); });
@@ -2290,8 +2290,16 @@ namespace ClaudeMeter
             Point c = Cursor.Position;
             if (!dragged && Math.Abs(c.X - downAt.X) + Math.Abs(c.Y - downAt.Y) < 5) return;
             dragged = true;
-            details.Hide();
+            if (!settings.InTray && OnTaskbar(c)) { if (!details.Visible) details.Say("Shrink to tray", new[] { "Let go here to shrink the bar." }, 0, new Rectangle(c.X, Screen.FromPoint(c).WorkingArea.Bottom, 1, 1)); }
+            else details.Hide();
             Location = new Point(formAt.X + c.X - downAt.X, settings.InTray ? formAt.Y : formAt.Y + c.Y - downAt.Y);
+        }
+
+        // Over a taskbar on any screen, or at the very bottom where a hidden one waits.
+        public static bool OnTaskbar(Point c)
+        {
+            Screen screen = Screen.FromPoint(c);
+            return !screen.WorkingArea.Contains(c) || c.Y >= screen.Bounds.Bottom - 2;
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -2311,6 +2319,7 @@ namespace ClaudeMeter
                 else if (report == null && (state == State.NotInstalled || state == State.SignedOut)) OpenSetup();
                 else ShowBar();
             }
+            else if (dragged && OnTaskbar(Cursor.Position)) SetInTray(true); // the bar opens again where it was before
             else if (dragged)
             {
                 settings.X = Right;
