@@ -623,7 +623,12 @@ namespace ClaudeMeter
                     {
                         if (p.Look == Look.Rivet) continue;
                         Color c = Color.FromArgb((int)(255 * p.Alpha), p.Color);
-                        if (p.Look == Look.Screen) { Glow(g, p.Text, fontOf(p), c, p.X + p.W / 2, mid); continue; }
+                        if (p.Look == Look.Screen)
+                        {
+                            Halo(g, p.Text, fontOf(p), c.A * v.Clear, p.X + p.W / 2, mid, true);
+                            Glow(g, p.Text, fontOf(p), c, p.X + p.W / 2, mid);
+                            continue;
+                        }
                         Halo(g, p.Text, fontOf(p), c.A * v.Clear, p.X + p.Shift, mid);
                         Write(g, p.Text, fontOf(p), c, p.X + p.Shift, mid, false);
                     }
@@ -660,7 +665,7 @@ namespace ClaudeMeter
                 {
                     var whole = new Rectangle(0, 0, w, h);
                     using (var b = Layer(w, h, scale, 1 - clear, 0, plate)) g.DrawImage(b, whole);
-                    using (var b = Layer(w, h, scale, 1 - 0.55f * clear, 0, screens)) g.DrawImage(b, whole);
+                    using (var b = Layer(w, h, scale, 1 - 0.45f * clear, 0, screens)) g.DrawImage(b, whole);
                     using (var b = Layer(w, h, scale, 1, scale < 1.6f ? 0.45f : 0.2f, metal)) g.DrawImage(b, whole);
                 }
                 if (backdrop != null) backdrop.Dispose();
@@ -789,21 +794,22 @@ namespace ClaudeMeter
             using (var label = Fonts.Make(Fonts.Gothic, Snap(13)))
             {
                 Lettering(g, u);
+                Action<string, string, Color, float, float> cell = (name, number, c, middle, solid) =>
+                {
+                    int ink = (int)(255 * solid);
+                    Halo(g, name, tiny, ink * v.Clear, middle, 10.7f, true);
+                    Write(g, name, tiny, Color.FromArgb(ink, Parchment), middle, 10.7f, true);
+                    Halo(g, number, big, ink * v.Clear, middle, 22.3f, true);
+                    Glow(g, number, big, Color.FromArgb(ink, c), middle, 22.3f);
+                };
                 if (shown.Count == 0) { Halo(g, message, label, 255 * v.Clear, Start + 2, 20); Write(g, message, label, Parchment, Start + 2, 20, false); }
                 for (int i = 0; i < shown.Count; i++)
-                {
-                    float middle = glass[i].X + Cell / 2;
-                    Write(g, shown[i].Name, tiny, Parchment, middle, 10.7f, true);
-                    Glow(g, !shown[i].Expired(v.Now) ? Percent(shown[i], v.ShowUsed) : "...", big, colors[i], middle, 22.3f);
-                }
+                    cell(shown[i].Name, !shown[i].Expired(v.Now) ? Percent(shown[i], v.ShowUsed) : "...", colors[i], glass[i].X + Cell / 2, 1);
                 if (project != null)
                 {
-                    int ink = (int)(255 * v.Fade);
-                    float middle = glass[shown.Count].X + Wide / 2;
                     string name = project.Name;
                     for (int most = 18; most > 3 && g.MeasureString(name, tiny, 4000, StringFormat.GenericTypographic).Width > Wide - 10; most--) name = Short(project.Name, most);
-                    Write(g, name, tiny, Color.FromArgb(ink, Parchment), middle, 10.7f, true);
-                    Glow(g, project.Percent + "%", big, Color.FromArgb(ink, colors[shown.Count]), middle, 22.3f);
+                    cell(name, project.Percent + "%", colors[shown.Count], glass[shown.Count].X + Wide / 2, v.Fade);
                 }
             }
             grid = 0;
@@ -898,11 +904,11 @@ namespace ClaudeMeter
         }
 
         // A dark edge around the text, for when the plate behind it has faded. strength is 0 to 255.
-        static void Halo(Graphics g, string text, Font f, float strength, float x, float y)
+        static void Halo(Graphics g, string text, Font f, float strength, float x, float y, bool centre = false)
         {
             if (strength < 1) return;
             SizeF size = g.MeasureString(text, f, 4000, StringFormat.GenericTypographic);
-            x = Snap(x);
+            x = Snap(centre ? x - size.Width / 2 : x);
             y = Snap(y - size.Height / 2);
             float one = grid > 0 ? Math.Max(1, (float)Math.Round(grid)) / grid : 1;
             using (var b = new SolidBrush(Color.FromArgb((int)(strength * 0.62f), 0, 0, 0)))
