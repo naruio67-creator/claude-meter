@@ -23,20 +23,19 @@ Write-Host "screen $b"
 Get-Process SystemPropertiesPerformance, SystemSettingsAdminFlows -ErrorAction SilentlyContinue | Stop-Process
 $p = Start-Process out\ClaudeMeter.exe -PassThru; Start-Sleep 13
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2)
-To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
-Right; Start-Sleep -Milliseconds 900; To ($cx + 20) ($cy - 398); Start-Sleep -Milliseconds 900; Shot menu
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 1
-To $cx $cy; [U]::mouse_event(2, 0, 0, 0, 0); foreach ($d in 40, 90, 150) { To ($cx - $d) $cy }; [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep 1; Win | Out-Null
-To 30 ($b.Bottom - 24); Click; Start-Sleep 2; To 30 ($b.Bottom - 24); Click; Start-Sleep 2; Shot afterStart
-$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Right; Start-Sleep 1; To ([int](($r.L + $r.Ri) / 2) + 30) ($cy - 346); Start-Sleep 1; Shot sub
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}{ESC}"); Start-Sleep 1
-To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; $r = Win
-To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{UP}{UP}{UP}{UP}{UP}"); Start-Sleep -Milliseconds 500; Shot menu2
-[System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2
-$c = [System.Drawing.Graphics]::FromImage($sheet); $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 260), 750, 1050, (New-Object System.Drawing.Size 745, 520)); 
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
-To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{UP}{UP}{UP}{UP}{ENTER}"); Start-Sleep 2
-$c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 260), 0, 1575, (New-Object System.Drawing.Size 745, 520))
+$c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms.SendKeys]
+$size = New-Object System.Drawing.Size 745, 520
+$wx = [int](($b.Width - 722) / 2); $wy = [int](($b.Height - 48 - 480) / 2)
+function Themes { $r = Win; To ([int](($r.L + $r.Ri) / 2)) ([int](($r.T + $r.B) / 2)); Right; Start-Sleep 1; $keys::SendWait("{UP 10}"); Start-Sleep -Milliseconds 300; $keys::SendWait("{ENTER}"); Start-Sleep 2 }
+Themes
+$c.CopyFromScreen($wx - 11, $wy - 20, 0, 0, $size)
+To ($wx + 194) ($wy + 200); Click; Start-Sleep 1; $c.CopyFromScreen($wx - 11, $wy - 20, 750, 0, $size)
+$keys::SendWait("{ESC}"); Start-Sleep 1; $script:n = 2
+$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; To ([int](($r.L + $r.Ri) / 2) + 2) $cy; Start-Sleep -Milliseconds 700; Shot bloodHover
+Right; Start-Sleep 1; $keys::SendWait("{UP 10}"); Start-Sleep -Milliseconds 400; Shot bloodMenu
+$keys::SendWait("{ENTER}"); Start-Sleep 2; To ($wx + 528) ($wy + 286); Click; Start-Sleep 1; $keys::SendWait("{ESC}"); Start-Sleep 1
+$r = Win; To ([int](($r.L + $r.Ri) / 2)) $cy; Click; Start-Sleep 1; $r = Win; To 300 200; Start-Sleep -Milliseconds 500; Shot mechBar
+To ($r.L + 60) ($r.T + 30); Right; Start-Sleep 1; $keys::SendWait("{UP 10}{ENTER}"); Start-Sleep 2; To ($wx + 528) ($wy + 200); Click; Start-Sleep 1; $keys::SendWait("{ESC}"); Start-Sleep 1; To 300 200; Shot darkBar
 Get-Content "$cfg\settings.json"; Get-Content "$bin\log.txt"
 Write-Host "alive $(-not $p.HasExited) cpu $((Get-Process -Id $p.Id).CPU)"
 $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | ? MimeType -eq "image/jpeg"
