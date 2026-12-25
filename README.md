@@ -88,6 +88,8 @@ The meter can also show how far along your projects are. With more than one, the
 
 Right-click and choose **Projects and chats...** to add a project, set its progress, hide it, or change how long each one is shown.
 
+If a checklist is left with steps that are really done, click **Finish** next to it to tick them all.
+
 Claude can keep the progress up to date for you. Ask it, for example: "Keep a checklist for this project in Documents\Claude Meter\Projects\Website.md, with every step in it. Save the whole list there again each time you finish a step." The meter picks the file up within about 20 seconds, then moves it out of Documents and keeps it with its own settings. The progress is the share of ticked steps (`- [x]`). A file without a checklist can say `Progress: 40%` instead.
 
 These files are temporary: a finished project shows 100% for a day, then its file goes to the Recycle Bin by itself.
