@@ -19,9 +19,28 @@ You need a paid Claude plan.
 ## Use
 
 - Drag the bar to move it. Click it to switch between full and small.
-- Click the purity seal, or right-click, for settings: alerts, percent used or left, start with Windows, updates.
+- Click the purity seal, or right-click, for settings: themes, alerts, percent used or left, start with Windows, updates.
 - The ×, or **Shrink to tray** in the right-click menu, turns the bar into a small plate on your taskbar with your session and weekly numbers. Point at it for the reset times, drag it sideways to move it, click it to open the full bar.
 - It refreshes by itself every 2 minutes. Choose 1, 2, 5 or 15 under **Refresh by itself**.
+
+## Themes
+
+Right-click and choose **Themes...** Each one has its own metalwork, dial, emblem and charm, and the change shows at once.
+
+![All eight themes, with sample numbers](themes.png)
+
+| Theme | Look |
+| --- | --- |
+| Imperium | Black iron, brass and bone |
+| Ultramarines | Cobalt, gold and laurels |
+| Blood Angels | Crimson, gold and spilled blood |
+| Dark Angels | Forest green, bone and secrets |
+| Space Wolves | Fenrisian ice, steel and fangs |
+| Adeptus Mechanicus | Martian rust, copper and code |
+| Adepta Sororitas | Black lacquer, ivory and roses |
+| Astra Militarum | Olive drab, steel and lasguns |
+
+All the artwork is original and drawn in code (`Themes.cs`).
 
 ## Alerts
 
@@ -39,4 +58,4 @@ On the [new release page](https://github.com/naruio67-creator/claude-meter/relea
 
 ## Credits
 
-Fonts: Cinzel and Share Tech Mono, both under the SIL Open Font License (see `fonts`). An unofficial fan project, not affiliated with Anthropic or Games Workshop.
+Fonts: Cinzel and Share Tech Mono, both under the SIL Open Font License (see `fonts`). An unofficial fan project, not affiliated with Anthropic or Games Workshop. Warhammer 40,000 and its faction names belong to Games Workshop.

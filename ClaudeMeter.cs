@@ -26,7 +26,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Claude Meter")]
 [assembly: AssemblyProduct("Claude Meter")]
-[assembly: AssemblyVersion("0.0.3.0")]
+[assembly: AssemblyVersion("0.0.4.0")]
 
 namespace ClaudeMeter
 {
@@ -276,6 +276,7 @@ namespace ClaudeMeter
         public bool InTray;
         public int StripFromRight; // how far the taskbar plate was dragged away from the clock
         public int RefreshMinutes = 2;
+        public string Theme = "Imperium";
         public int X = int.MinValue, Y = int.MinValue; // bottom-right corner of the bar
 
         public static readonly string Dir = Path.Combine(
@@ -432,12 +433,12 @@ namespace ClaudeMeter
 
     static class Painter
     {
-        public static readonly Color Parchment = Color.FromArgb(255, 236, 221, 184);
-        public static readonly Color Faded = Color.FromArgb(255, 181, 164, 128);
-        public static readonly Color BrassLight = Color.FromArgb(255, 240, 207, 122);
-        public static readonly Color Brass = Color.FromArgb(255, 184, 138, 58);
-        public static readonly Color BrassDark = Color.FromArgb(255, 92, 62, 22);
-        public static readonly Color Good = Color.FromArgb(255, 92, 240, 122);
+        public static Color Parchment { get { return Theme.Now.Ink; } }
+        public static Color Faded { get { return Theme.Now.Faded; } }
+        public static Color BrassLight { get { return Theme.Now.TrimLight; } }
+        public static Color Brass { get { return Theme.Now.Trim; } }
+        public static Color BrassDark { get { return Theme.Now.TrimDark; } }
+        public static Color Good { get { return Theme.Now.Good; } }
         static readonly Color Warn = Color.FromArgb(255, 255, 184, 48);
         static readonly Color Bad = Color.FromArgb(255, 255, 88, 66);
         static readonly Color Asleep = Color.FromArgb(255, 128, 138, 122);
@@ -586,8 +587,8 @@ namespace ClaudeMeter
                     if (v.Report != null)
                         foreach (Limit l in v.Report.Limits)
                             if (l.Kind == "weekly_all" && !l.Expired(v.Now)) left = 1 - l.Used / 100;
-                    SkullDial(g, 31, 31, 29, left);
-                    PuritySeal(g, x + 14, mid - 4);
+                    Dial(g, 31, 31, 29, left);
+                    Forge.DrawToken(g, x + 14, mid - 4);
                     using (var pen = new Pen(BrassLight, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                     {
                         float cx = x + 45, r = 4;
@@ -632,12 +633,22 @@ namespace ClaudeMeter
                     Glow(g, known ? Percent(l, v.ShowUsed) : "...", big, c, x + Cell / 2, 22.5f);
                     // How much of the limit the number stands for.
                     float share = known ? (float)(v.ShowUsed ? l.Used : 100 - l.Used) / 100 : 0;
-                    using (var track = new SolidBrush(Color.FromArgb(255, 60, 44, 22))) g.FillRectangle(track, x + 5, 31, Cell - 10, 2);
+                    using (var track = new SolidBrush(Blend(Color.Black, Brass, 0.32f))) g.FillRectangle(track, x + 5, 31, Cell - 10, 2);
                     using (var fill = new SolidBrush(c)) g.FillRectangle(fill, x + 5, 31, (Cell - 10) * share, 2);
                 }
-                SkullDial(g, 20, 20, 19.5f, WeekLeft(v));
+                Dial(g, 20, 20, 19.5f, WeekLeft(v));
             }
             return bmp;
+        }
+
+        // A theme's own plate in the theme window.
+        public static void Card(Graphics g, float w, float h, bool chosen)
+        {
+            IronPlate(g, new RectangleF(5, 5, w - 10, h - 10));
+            Dial(g, 42, h / 2, 31, 0.66);
+            using (var name = Fonts.Make(Fonts.Gothic, 14.5f)) Write(g, Theme.Now.Name, name, BrassLight, 82, h / 2 - 10, false);
+            using (var about = Fonts.Make(Fonts.Gothic, 11)) Write(g, Theme.Now.About, about, Parchment, 82, h / 2 + 10, false);
+            if (chosen) Tick(g, w - 26, h / 2, 7);
         }
 
         // A small notice in the same style: alerts, updates, and the details shown when pointing at the strip.
@@ -680,10 +691,15 @@ namespace ClaudeMeter
                             g.DrawString(lines[i], body, ink, new RectangleF(Left, at, text + 4, heights[i] + 4), fmt);
                             at += heights[i];
                         }
-                    SkullDial(g, 42, height / 2, 30, 1);
+                    Dial(g, 42, height / 2, 30, 1);
                 }
                 return bmp;
             }
+        }
+
+        public static Color Blend(Color a, Color b, float share)
+        {
+            return Color.FromArgb(255, (int)(a.R + (b.R - a.R) * share), (int)(a.G + (b.G - a.G) * share), (int)(a.B + (b.B - a.B) * share));
         }
 
         public static void Smooth(Graphics g)
@@ -726,38 +742,28 @@ namespace ClaudeMeter
         static void SmallIcon(Graphics g, float size, double left)
         {
             float c = size / 2, w = size * 0.13f;
-            using (var b = new SolidBrush(Color.FromArgb(255, 14, 11, 12))) g.FillEllipse(b, 0, 0, size, size);
+            using (var b = new SolidBrush(Theme.Now.Well)) g.FillEllipse(b, 0, 0, size, size);
             var ring = new RectangleF(w / 2, w / 2, size - w, size - w);
             using (var pen = new Pen(Brass, w)) g.DrawEllipse(pen, ring);
             float f = (float)Math.Max(0, Math.Min(1, left));
-            if (f > 0) using (var pen = new Pen(Color.FromArgb(255, 232, 44, 34), w)) g.DrawArc(pen, ring, -90, 359.9f * f);
-            Skull(g, c, c + size * 0.01f, size * 0.36f);
-        }
-
-        public static GraphicsPath Chamfer(RectangleF r, float c)
-        {
-            var p = new GraphicsPath();
-            p.AddPolygon(new[]
-            {
-                new PointF(r.X + c, r.Y), new PointF(r.Right - c, r.Y), new PointF(r.Right, r.Y + c), new PointF(r.Right, r.Bottom - c),
-                new PointF(r.Right - c, r.Bottom), new PointF(r.X + c, r.Bottom), new PointF(r.X, r.Bottom - c), new PointF(r.X, r.Y + c)
-            });
-            return p;
+            if (f > 0) using (var pen = new Pen(Theme.Now.Arc, w)) g.DrawArc(pen, ring, -90, 359.9f * f);
+            Forge.DrawEmblem(g, c, c + size * 0.01f, size * 0.36f);
         }
 
         static void IronPlate(Graphics g, RectangleF r)
         {
-            using (var trim = Chamfer(r, 8))
+            using (var trim = Forge.Outline(r, 8))
             using (var b = new LinearGradientBrush(RectangleF.Inflate(r, 1, 1), BrassLight, BrassDark, 90f)) g.FillPath(b, trim);
             var inner = RectangleF.Inflate(r, -2.5f, -2.5f);
-            using (var iron = Chamfer(inner, 7))
-            using (var b = new LinearGradientBrush(RectangleF.Inflate(inner, 1, 1), Color.FromArgb(255, 58, 55, 54), Color.FromArgb(255, 20, 18, 19), 90f))
+            using (var iron = Forge.Outline(inner, 7))
+            using (var b = new LinearGradientBrush(RectangleF.Inflate(inner, 1, 1), Theme.Now.PlateTop, Theme.Now.PlateBottom, 90f))
             using (var line = new Pen(Color.FromArgb(255, 10, 8, 8), 1))
             {
                 g.FillPath(b, iron);
+                Forge.Finish(g, iron, inner);
                 g.DrawPath(line, iron);
             }
-            using (var groove = Chamfer(RectangleF.Inflate(inner, -2.5f, -2.5f), 5.5f))
+            using (var groove = Forge.Outline(RectangleF.Inflate(inner, -2.5f, -2.5f), 5.5f))
             using (var pen = new Pen(Color.FromArgb(70, BrassLight), 0.8f)) g.DrawPath(pen, groove);
         }
 
@@ -770,7 +776,7 @@ namespace ClaudeMeter
 
         static void Screen(Graphics g, RectangleF r, Color c)
         {
-            using (var frame = Chamfer(r, 3.5f))
+            using (var frame = Forge.Outline(r, 3.5f))
             using (var glass = new SolidBrush(Color.FromArgb(255, c.R / 16, c.G / 14, c.B / 16)))
             using (var pen = new Pen(Brass, 1.2f))
             {
@@ -781,30 +787,17 @@ namespace ClaudeMeter
             }
         }
 
-        // A toothed brass dial around a skull. The red arc is the share of the week that is left; -1 means unknown.
-        public static void SkullDial(Graphics g, float cx, float cy, float r, double left)
+        // A dial around the emblem. The coloured arc is the share of the week that is left; -1 means unknown.
+        public static void Dial(Graphics g, float cx, float cy, float r, double left)
         {
-            using (var teeth = new GraphicsPath())
-            {
-                const int n = 16;
-                var pts = new List<PointF>();
-                for (int i = 0; i < n; i++)
-                    foreach (var k in new[] { new PointF(-0.30f, 0.90f), new PointF(-0.22f, 1f), new PointF(0.22f, 1f), new PointF(0.30f, 0.90f) })
-                    {
-                        double a = (i + k.X) * 2 * Math.PI / n;
-                        pts.Add(new PointF(cx + (float)Math.Cos(a) * r * k.Y, cy + (float)Math.Sin(a) * r * k.Y));
-                    }
-                teeth.AddPolygon(pts.ToArray());
-                using (var b = new LinearGradientBrush(new RectangleF(cx - r - 1, cy - r - 1, 2 * r + 2, 2 * r + 2), BrassLight, BrassDark, 65f)) g.FillPath(b, teeth);
-                using (var pen = new Pen(Color.FromArgb(255, 30, 18, 6), r * 0.03f)) g.DrawPath(pen, teeth);
-            }
+            Forge.DrawRim(g, cx, cy, r);
             float well = r * 0.82f, track = r * 0.13f, mid = r * 0.73f;
-            using (var b = new SolidBrush(Color.FromArgb(255, 14, 11, 12))) g.FillEllipse(b, cx - well, cy - well, 2 * well, 2 * well);
+            using (var b = new SolidBrush(Theme.Now.Well)) g.FillEllipse(b, cx - well, cy - well, 2 * well, 2 * well);
             var arc = new RectangleF(cx - mid, cy - mid, 2 * mid, 2 * mid);
-            using (var pen = new Pen(Color.FromArgb(255, 66, 52, 48), track)) g.DrawEllipse(pen, arc);
+            using (var pen = new Pen(Blend(Theme.Now.Well, Faded, 0.28f), track)) g.DrawEllipse(pen, arc);
             float f = (float)Math.Max(0, Math.Min(1, left));
-            if (f > 0) using (var pen = new Pen(Color.FromArgb(255, 226, 40, 32), track)) g.DrawArc(pen, arc, -90, 359.9f * f);
-            Skull(g, cx, cy + r * 0.02f, r * 0.56f);
+            if (f > 0) using (var pen = new Pen(Theme.Now.Arc, track)) g.DrawArc(pen, arc, -90, 359.9f * f);
+            Forge.DrawEmblem(g, cx, cy + r * 0.02f, r * 0.58f);
         }
 
         public static void Skull(Graphics g, float cx, float cy, float u)
@@ -833,7 +826,7 @@ namespace ClaudeMeter
         }
 
         // Red wax with parchment strips. It is the settings button.
-        static void PuritySeal(Graphics g, float cx, float cy)
+        public static void PuritySeal(Graphics g, float cx, float cy)
         {
             var strips = new[]
             {
@@ -857,23 +850,23 @@ namespace ClaudeMeter
                 float k = i % 2 == 0 ? 11.2f : 9.8f;
                 blob[i] = new PointF(cx + (float)Math.Cos(a) * k, cy + (float)Math.Sin(a) * k);
             }
-            using (var wax = new LinearGradientBrush(new RectangleF(cx - 13, cy - 13, 26, 26), Color.FromArgb(255, 226, 48, 40), Color.FromArgb(255, 104, 8, 14), 60f))
+            using (var wax = new LinearGradientBrush(new RectangleF(cx - 13, cy - 13, 26, 26), Theme.Now.Wax, Theme.Now.WaxDark, 60f))
                 g.FillClosedCurve(wax, blob);
-            using (var ring = new Pen(Color.FromArgb(255, 92, 6, 12), 1.2f)) g.DrawEllipse(ring, cx - 7, cy - 7, 14, 14);
-            Gear(g, cx, cy, 4.6f);
+            using (var ring = new Pen(Blend(Color.Black, Theme.Now.WaxDark, 0.85f), 1.2f)) g.DrawEllipse(ring, cx - 7, cy - 7, 14, 14);
+            Gear(g, cx, cy, 4.6f, Blend(Theme.Now.Wax, Color.White, 0.7f));
         }
 
-        static void Gear(Graphics g, float cx, float cy, float r)
+        public static void Gear(Graphics g, float cx, float cy, float r, Color c)
         {
-            using (var pen = new Pen(Color.FromArgb(255, 255, 206, 178), r * 0.34f))
+            using (var pen = new Pen(c, r * 0.34f))
             {
                 float inner = r * 0.62f;
                 g.DrawEllipse(pen, cx - inner, cy - inner, inner * 2, inner * 2);
                 for (int i = 0; i < 8; i++)
                 {
                     double a = i * Math.PI / 4;
-                    float c = (float)Math.Cos(a), n = (float)Math.Sin(a);
-                    g.DrawLine(pen, cx + c * inner, cy + n * inner, cx + c * r * 1.15f, cy + n * r * 1.15f);
+                    float m = (float)Math.Cos(a), n = (float)Math.Sin(a);
+                    g.DrawLine(pen, cx + m * inner, cy + n * inner, cx + m * r * 1.15f, cy + n * r * 1.15f);
                 }
             }
         }
@@ -892,7 +885,7 @@ namespace ClaudeMeter
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 if (size <= 24) SmallIcon(g, size, left);
-                else SkullDial(g, size / 2f, size / 2f, size / 2f - 0.5f, left);
+                else Dial(g, size / 2f, size / 2f, size / 2f - 0.5f, left);
             }
             return bmp;
         }
@@ -901,15 +894,15 @@ namespace ClaudeMeter
     // The looks of the windows and the menu.
     static class Iron
     {
-        public static readonly Color Metal = Color.FromArgb(255, 32, 29, 30);
-        public static readonly Color Blood = Color.FromArgb(255, 122, 16, 18);
+        public static Color Metal { get { return Theme.Now.Metal; } }
+        public static Color Glass { get { return Painter.Blend(Color.Black, Theme.Now.Good, 0.07f); } }
         public static float Scale = 1;
 
         public static int Px(float n) { return (int)Math.Round(n * Scale); }
 
         public static void Frame(Graphics g, RectangleF r, Color fill, Color edge, float cut)
         {
-            using (var path = Painter.Chamfer(r, cut))
+            using (var path = Forge.Outline(r, cut))
             using (var b = new SolidBrush(fill))
             using (var pen = new Pen(edge, 1.3f * Scale))
             {
@@ -929,11 +922,18 @@ namespace ClaudeMeter
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Iron.Metal;
             DoubleBuffered = true;
             TopMost = true;
             ClientSize = new Size(Iron.Px(width), Iron.Px(height));
-            using (var shape = Painter.Chamfer(new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 14 * Iron.Scale)) Region = new Region(shape);
+            Dress();
+        }
+
+        // Puts the window in the theme in use.
+        protected void Dress()
+        {
+            BackColor = Iron.Metal;
+            using (var shape = Forge.Outline(new RectangleF(0, 0, ClientSize.Width, ClientSize.Height), 14 * Iron.Scale)) Region = new Region(shape);
+            Invalidate(true);
         }
 
         protected T Put<T>(T c, float x, float y, float w, float h) where T : Control
@@ -950,9 +950,17 @@ namespace ClaudeMeter
             Painter.Smooth(g);
             float w = ClientSize.Width / s, h = ClientSize.Height / s;
             g.ScaleTransform(s, s);
-            using (var path = Painter.Chamfer(new RectangleF(1.5f, 1.5f, w - 3, h - 3), 13.4f))
+            var top = new RectangleF(0, 0, w, 60);
+            using (var head = new GraphicsPath())
+            using (var fade = new LinearGradientBrush(RectangleF.Inflate(top, 1, 1), Theme.Now.PlateTop, Iron.Metal, 90f))
+            {
+                head.AddRectangle(top);
+                g.FillRectangle(fade, top);
+                Forge.Finish(g, head, top);
+            }
+            using (var path = Forge.Outline(new RectangleF(1.5f, 1.5f, w - 3, h - 3), 13.4f))
             using (var brass = new Pen(Painter.Brass, 3)) g.DrawPath(brass, path);
-            using (var path = Painter.Chamfer(new RectangleF(6, 6, w - 12, h - 12), 11))
+            using (var path = Forge.Outline(new RectangleF(6, 6, w - 12, h - 12), 11))
             using (var line = new Pen(Color.FromArgb(90, Painter.BrassLight), 1)) g.DrawPath(line, path);
             foreach (float x in new[] { 18f, w - 18 }) foreach (float y in new[] { 18f, h - 18 }) Painter.Rivet(g, x, y, 3);
             using (var f = Fonts.Make(Fonts.Gothic, 19)) Painter.Write(g, title, f, Painter.BrassLight, w / 2, 32, true);
@@ -961,7 +969,7 @@ namespace ClaudeMeter
                 g.DrawLine(pen, 40, 54, w / 2 - 14, 54);
                 g.DrawLine(pen, w / 2 + 14, 54, w - 40, 54);
             }
-            Painter.Skull(g, w / 2, 54, 9);
+            Forge.DrawEmblem(g, w / 2, 54, 11);
         }
 
         protected override bool ProcessCmdKey(ref Message m, Keys key)
@@ -1008,7 +1016,7 @@ namespace ClaudeMeter
             g.Clear(Iron.Metal);
             Painter.Smooth(g);
             var r = new RectangleF(1.5f, 1.5f, Width - 3, Height - 3);
-            Color fill = !Enabled ? Color.FromArgb(255, 38, 35, 35) : pressed ? Color.FromArgb(255, 84, 8, 12) : over ? Iron.Blood : Color.FromArgb(255, 54, 49, 48);
+            Color fill = !Enabled ? Painter.Blend(Iron.Metal, Theme.Now.Button, 0.3f) : pressed ? Theme.Now.AccentDark : over ? Theme.Now.Accent : Theme.Now.Button;
             Iron.Frame(g, r, fill, !Enabled ? Painter.BrassDark : over || Focused ? Painter.BrassLight : Painter.Brass, 6 * Iron.Scale);
             using (var f = Fonts.Make(Fonts.Gothic, 14 * Iron.Scale))
                 Painter.Write(g, Text, f, Enabled ? Painter.Parchment : Painter.Faded, Width / 2f, Height / 2f, true);
@@ -1025,7 +1033,7 @@ namespace ClaudeMeter
             g.Clear(Iron.Metal);
             Painter.Smooth(g);
             float s = Iron.Scale, box = 18 * s, y = (Height - box) / 2;
-            Iron.Frame(g, new RectangleF(1, y, box, box), Color.FromArgb(255, 6, 16, 8), Focused ? Painter.BrassLight : Painter.Brass, 3 * s);
+            Iron.Frame(g, new RectangleF(1, y, box, box), Iron.Glass, Focused ? Painter.BrassLight : Painter.Brass, 3 * s);
             if (Checked) Painter.Tick(g, 1 + box / 2, y + box / 2, box * 0.28f);
             using (var f = Fonts.Make(Fonts.Gothic, 14 * s)) Painter.Write(g, Text, f, Painter.Parchment, box + 10 * s, Height / 2f, false);
         }
@@ -1083,9 +1091,9 @@ namespace ClaudeMeter
             Painter.Smooth(g);
             float s = Iron.Scale, h = Height;
             Color edge = Focused ? Painter.BrassLight : Painter.Brass;
-            Iron.Frame(g, new RectangleF(1, 1, h - 3, h - 3), Color.FromArgb(255, 54, 49, 48), edge, 5 * s);
-            Iron.Frame(g, new RectangleF(Width - h + 1, 1, h - 3, h - 3), Color.FromArgb(255, 54, 49, 48), edge, 5 * s);
-            Iron.Frame(g, new RectangleF(h + 1, 1, Width - 2 * h - 2, h - 3), Color.FromArgb(255, 6, 16, 8), edge, 4 * s);
+            Iron.Frame(g, new RectangleF(1, 1, h - 3, h - 3), Theme.Now.Button, edge, 5 * s);
+            Iron.Frame(g, new RectangleF(Width - h + 1, 1, h - 3, h - 3), Theme.Now.Button, edge, 5 * s);
+            Iron.Frame(g, new RectangleF(h + 1, 1, Width - 2 * h - 2, h - 3), Iron.Glass, edge, 4 * s);
             using (var pen = new Pen(Painter.Parchment, 2 * s))
             {
                 float a = 5 * s, y = h / 2 - 1, right = Width - h / 2;
@@ -1148,7 +1156,7 @@ namespace ClaudeMeter
         {
             if (!e.Item.Selected || !e.Item.Enabled) return;
             Painter.Smooth(e.Graphics);
-            Iron.Frame(e.Graphics, new RectangleF(3 * Iron.Scale, 1, e.Item.Width - 7 * Iron.Scale, e.Item.Height - 3), Iron.Blood, Painter.Brass, 5 * Iron.Scale);
+            Iron.Frame(e.Graphics, new RectangleF(3 * Iron.Scale, 1, e.Item.Width - 7 * Iron.Scale, e.Item.Height - 3), Theme.Now.Accent, Painter.Brass, 5 * Iron.Scale);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -1307,6 +1315,57 @@ namespace ClaudeMeter
         }
     }
 
+    // One theme to choose, drawn in its own colours.
+    class ThemeCard : Control
+    {
+        public readonly Theme Theme;
+        bool over;
+
+        public ThemeCard(Theme theme)
+        {
+            SetStyle(ControlStyles.Selectable | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+            Theme = theme;
+            Text = theme.Name;
+            TabStop = true;
+            Cursor = Cursors.Hand;
+            AccessibleRole = AccessibleRole.RadioButton;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { over = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { Focus(); base.OnMouseDown(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) OnClick(e); base.OnKeyDown(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Iron.Metal);
+            Painter.Smooth(g);
+            bool chosen = ClaudeMeter.Theme.Now == Theme;
+            if (chosen || over || Focused)
+                using (var ring = Forge.Outline(new RectangleF(1, 1, Width - 3, Height - 3), 10 * Iron.Scale))
+                using (var pen = new Pen(chosen ? Painter.Good : Painter.Brass, 2 * Iron.Scale)) g.DrawPath(pen, ring);
+            g.ScaleTransform(Iron.Scale, Iron.Scale);
+            Theme.Wear(delegate { Painter.Card(g, Width / Iron.Scale, Height / Iron.Scale, chosen); });
+        }
+    }
+
+    class ThemeForm : IronForm
+    {
+        public ThemeForm(Action<Theme> pick) : base("Themes", 722, 480)
+        {
+            for (int i = 0; i < Theme.All.Count; i++)
+            {
+                var card = Put(new ThemeCard(Theme.All[i]), 30 + i % 2 * 334, 74 + i / 2 * 86, 328, 80);
+                card.Click += delegate { pick(card.Theme); Dress(); };
+                if (card.Theme == Theme.Now) ActiveControl = card;
+            }
+            CancelButton = AcceptButton = Put(new IronButton("Done") { DialogResult = DialogResult.OK }, 582, 424, 110, 36);
+        }
+    }
+
     class MeterForm : Form
     {
         const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -1338,6 +1397,7 @@ namespace ClaudeMeter
             TopMost = settings.OnTop;
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = Math.Max(1, g.DpiX / 96f);
             Iron.Scale = scale;
+            Theme.Now = Theme.Named(settings.Theme);
             IronMenu.Dress(menu);
 
             menu.Opening += delegate(object s, System.ComponentModel.CancelEventArgs e) { FillMenu(); e.Cancel = false; };
@@ -1657,6 +1717,7 @@ namespace ClaudeMeter
         void FillMenu()
         {
             menu.Items.Clear();
+            menu.BackColor = Iron.Metal;
             if (report != null)
             {
                 foreach (Limit l in report.Limits)
@@ -1692,6 +1753,7 @@ namespace ClaudeMeter
             menu.Items.Add(every);
             Add("Open Claude usage page", false, delegate { Process.Start("https://claude.ai/settings/usage"); });
             menu.Items.Add(new ToolStripSeparator());
+            Add("Themes...", false, delegate { using (var f = new ThemeForm(PickTheme)) f.ShowDialog(); });
             Add("Show percent used instead of left", settings.ShowUsed, delegate { settings.ShowUsed = !settings.ShowUsed; });
             Add("Small size", settings.Compact, delegate { settings.Compact = !settings.Compact; });
             Add("Keep on top of other windows", settings.OnTop, delegate { settings.OnTop = !settings.OnTop; TopMost = settings.InTray || settings.OnTop; });
@@ -1720,6 +1782,15 @@ namespace ClaudeMeter
                 Redraw();
             };
             menu.Items.Add(item);
+        }
+
+        void PickTheme(Theme t)
+        {
+            Theme.Now = t;
+            settings.Theme = t.Name;
+            settings.Save();
+            notice.Hide();
+            Redraw();
         }
 
         void TestAlert()

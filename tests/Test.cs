@@ -38,4 +38,11 @@ class T{
   k("strip_setup",Painter.DrawStrip(new View{State=State.SignedOut,Now=now},1,44));
   k("notice",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},1));
   k("details",Painter.DrawNotice("Claude usage",new[]{"Session: 66% left, resets in 2h 5m","Weekly: 39% left, resets in 3d 4h","Updated just now"},1));
+  Eq(Theme.Named("nonsense"),Theme.All[0],"unknown theme");Eq(Theme.Named(null),Theme.All[0],"no theme");
+  foreach(Theme th in Theme.All){Theme.Now=Theme.Named(th.Name);Eq(Theme.Now,th,"theme "+th.Name);string n=th.Name.Replace(" ","").ToLower();
+   k("theme_"+n+"_bar",Painter.Draw(new View{State=State.Ready,Report=r,Now=now},2,out x,out y));
+   k("theme_"+n+"_strip",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},2,88));k("theme_"+n+"_strip1",Painter.DrawStrip(new View{State=State.Ready,Report=r,Now=now},1,44));
+   k("theme_"+n+"_note",Painter.DrawNotice("Weekly usage is running low",new[]{"24% left. Resets in 3d 4h."},2));
+   k("theme_"+n+"_icon",Painter.IconImage(16,0.5));k("theme_"+n+"_dial",Painter.IconImage(256,0.6));}
+  Theme.Now=Theme.All[0];
   Console.WriteLine(bad==0?"all checks passed":bad+" failed");Environment.Exit(bad==0?0:1);}}
