@@ -31,10 +31,10 @@ $c = [System.Drawing.Graphics]::FromImage($sheet); $keys = [System.Windows.Forms
 $size = New-Object System.Drawing.Size 745, 520
 $wx = [int](($b.Width - 722) / 2); $wy = [int](($b.Height - 48 - 480) / 2)
 $r = Win; $cx = [int](($r.L + $r.Ri) / 2); $cy = [int](($r.T + $r.B) / 2); $script:n = 0
-To 300 200; Shot one; Start-Sleep 8; Shot two
+To 300 200; Shot one; Start-Sleep 9; Shot two
 [IO.File]::WriteAllText("$docs\Claude Meter\Projects\Kitchen job.md", "- [x] a`n- [ ] b`n")
 '[{"cwd":"C:\\\\work\\\\site","kind":"interactive","pid":7,"sessionId":"s1","name":"Fix the login page","status":"waiting"}]' | Set-Content "$bin\chats.json"
-Start-Sleep 62
+Start-Sleep 75
 To $cx $cy; To ($cx + 2) $cy; Start-Sleep -Milliseconds 700; Shot hover
 Right; Start-Sleep 1; $keys::SendWait("{UP 6}{ENTER}"); Start-Sleep 2; $c.CopyFromScreen([int]($b.Width / 2 - 372), [int]($b.Height / 2 - 284), 750, 525, $size); $script:n = 4
 $keys::SendWait("{ESC}"); Start-Sleep 1; To $cx $cy; Click; Start-Sleep 1; To 300 200; Shot bar; Start-Sleep 8; Shot bar2; Start-Sleep 8; Shot bar3

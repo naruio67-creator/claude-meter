@@ -142,15 +142,18 @@ namespace ClaudeMeter
 
         class Seen { public Project Chat; public DateTime Ended = DateTime.MaxValue; }
         readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
-        DateTime readAt = DateTime.MinValue;
+        DateTime nextRead = DateTime.MinValue;
+        int misses;
 
         public List<Project> Read(string workDir, DateTime now)
         {
-            if (now - readAt > TimeSpan.FromSeconds(55))
+            if (now >= nextRead)
             {
-                readAt = now;
                 string claude = UsageReader.FindClaude(), output, error;
-                if (claude != null && UsageReader.Run(claude, "agents --json --all", workDir, 20000, out output, out error)) Update(output, workDir, now);
+                bool answered = claude != null && UsageReader.Run(claude, "agents --json --all", workDir, 20000, out output, out error) && Update(output, workDir, now);
+                misses = answered ? 0 : misses + 1;
+                // Try again soon at first, then rarely: an older Claude Code can't answer this.
+                nextRead = now.AddSeconds(answered ? 55 : misses < 4 ? 15 : 600);
             }
             return Now(now);
         }
@@ -165,13 +168,13 @@ namespace ClaudeMeter
             return list;
         }
 
-        public void Update(string output, string workDir, DateTime now)
+        public bool Update(string output, string workDir, DateTime now)
         {
             object[] rows = null;
             int start = output.IndexOf('[');
             try { if (start >= 0) rows = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output.Substring(start)) as object[]; }
             catch (Exception) { }
-            if (rows == null) return; // an older Claude Code, or no answer: keep what was known
+            if (rows == null) return false; // an older Claude Code, or no answer: keep what was known
             var active = new List<string>();
             var failed = new List<string>();
             foreach (object row in rows)
@@ -192,6 +195,7 @@ namespace ClaudeMeter
             foreach (string id in new List<string>(seen.Keys))
                 if (!active.Contains(id) && seen[id].Ended == DateTime.MaxValue)
                     seen[id] = new Seen { Chat = new Project { Name = seen[id].Chat.Name, State = failed.Contains(id) ? Failed : Finished }, Ended = now };
+            return true;
         }
     }
 
