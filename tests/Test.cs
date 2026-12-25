@@ -26,6 +26,9 @@ class T{
   Eq(Updater.Parse(rel("https://evil.example/x.exe")).Url,null,"other host");Eq(Updater.Parse("{\"tag_name\":\"v1.2.0\",\"assets\":[]}").Url,null,"no files yet");Eq(Updater.Parse("{}"),null,"none");
   Eq(Updater.IsNewer(new Version(1,2),new Version(1,1,9,0)),true,"newer");Eq(Updater.IsNewer(new Version(1,0,0),new Version(1,0,0,0)),false,"same");
   Eq(Settings.DefaultAlerts().Count,4,"defaults");
+  var da=Settings.DefaultAlerts();var ls=new System.Collections.Generic.List<Limit>{new Limit{Kind="session",Name="Session",Used=96,ResetsAt=now.AddHours(2)},new Limit{Kind="weekly_all",Name="Weekly",Used=92,ResetsAt=now.AddDays(3)}};
+  Eq(Alert.Lines(da,ls,now).Count,0,"nothing passed yet");foreach(var l0 in ls)foreach(var a0 in da)a0.Check(l0,now);Eq(Alert.Lines(da,ls,now).Count,2,"both limits in one warning");
+  Eq(Alert.Lines(da,ls,now)[0].StartsWith("Session: 4% left. Resets in 2h"),true,"warning text");Eq(Alert.Lines(da,ls,now.AddHours(3)).Count,1,"a reset limit leaves the warning");
   Action<string,View,float> d=(n,v,s)=>{v.Now=now;using(var b=Painter.Draw(v,s,out x,out y))b.Save(Path.Combine(a[0],n+".png"),ImageFormat.Png);};
   d("1full",new View{State=State.Ready,Report=r},1);d("2full",new View{State=State.Ready,Report=r},2);
   d("3small",new View{State=State.Ready,Report=r,Compact=true},2);d("4setup",new View{State=State.NotInstalled},2);

@@ -100,7 +100,9 @@ For any other chat, click **Copy message** in the same window and paste it into 
 
 ## Alerts
 
-Choose **Alerts...** to set two warning points each for the 5-hour session limit and the weekly limit. Claude has no daily limit to warn about.
+Choose **Alerts...** to set two warning points each for the 5-hour session limit and the weekly limit. Claude has no daily limit to warn about. Each warning shows once, in the corner of your screen, and stays there until you click it. New copies warn at 25% and 10% left for the week, and at 20% and 5% left for the session.
+
+The meter has to be running to warn you. If the bar asks you to sign in or to install Claude Code, it has no numbers yet, so it can't warn you either.
 
 ## Where the numbers come from
 
