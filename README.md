@@ -1,5 +1,9 @@
 # Claude Meter
 
+> **Claude Meter is a part of [Hey Claude](https://github.com/naruio67-creator/Hey-Claude) now.** One app with both in it: say "Hey Claude" and talk or type, and see how much of your plan is left. All the themes from here are in it, and 50 new ones.
+>
+> Get it from the [latest release of Hey Claude](https://github.com/naruio67-creator/Hey-Claude/releases/latest). If you have Claude Meter already, Hey Claude offers to move it in. Your warnings, projects and other settings come along.
+
 A small themed bar for Windows 10 and 11 that shows how much of your Claude plan is left.
 
 ![The bar, with sample numbers](picture.png)
